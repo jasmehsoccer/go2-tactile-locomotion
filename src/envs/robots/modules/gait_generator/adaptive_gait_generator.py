@@ -83,14 +83,16 @@ class AdaptiveGaitGenerator(phase_gait_generator.PhaseGaitGenerator):
             Foot phases tensor of shape [num_envs, 4]
         """
         # Calculate foot phases based on true phase and offsets
-        foot_phases = torch.zeros_like(self.true_phase)
+        # Create tensor with shape [num_envs, 4] instead of [num_envs, 1]
+        num_envs = self.true_phase.shape[0]
+        foot_phases = torch.zeros(num_envs, 4, device=self.true_phase.device)
         
         for foot_idx in range(4):
             # Get phase offset for this foot
             phase_offset = self.initial_offset[foot_idx]
             
-            # Calculate foot phase
-            foot_phases[:, foot_idx] = (self.true_phase + phase_offset) % (2 * np.pi)
+            # Calculate foot phase - expand true_phase to match foot_phases dimensions
+            foot_phases[:, foot_idx] = (self.true_phase.squeeze(1) + phase_offset) % (2 * np.pi)
         
         return foot_phases
     
