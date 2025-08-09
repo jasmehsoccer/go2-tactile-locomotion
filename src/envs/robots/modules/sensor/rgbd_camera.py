@@ -468,11 +468,13 @@ class RGBDCamera:
             #                                   zoom=0.8,
             #                                   front=[0.0, 0.0, -1.0],
             #                                   lookat=[0.0, 0.0, 0.0],
-                                              up=[0.0, -1.0, 0.0])
+            #                                   up=[0.0, -1.0, 0.0])
+            print("Point cloud visualization temporarily disabled (Open3D not available)")
 
         self._gym.end_access_image_tensors(self._sim)
 
-        return point_cloud
+        # Temporarily return None since Open3D is disabled
+        return None
 
     def save_img(self, img_data, filename, folder="./data/perception"):
         os.makedirs(folder, exist_ok=True)
