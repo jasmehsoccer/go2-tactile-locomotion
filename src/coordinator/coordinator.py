@@ -28,9 +28,19 @@ class Coordinator:
                             ha_action: torch.Tensor,
                             plant_state: torch.Tensor,
                             safety_subset: torch.Tensor,
-                            dwell_flag=None):
+                            dwell_flag=None,
+                            tactile_safety_data=None):
         """Given the system state and envelope boundary (epsilon), analyze the current safety status
-        and return which action (hp/ha) to switch for control"""
+        and return which action (hp/ha) to switch for control
+        
+        Args:
+            hp_action: HP-Student action
+            ha_action: HA-Teacher action
+            plant_state: Current plant state
+            safety_subset: Safety subset for energy-based safety checking
+            dwell_flag: Dwell time flag for HA-Teacher
+            tactile_safety_data: Tactile safety warnings from tactile sensor
+        """
 
         if dwell_flag is None:
             dwell_flag = torch.full((self._num_envs,), False, dtype=torch.bool, device=self._device)
@@ -45,12 +55,25 @@ class Coordinator:
 
         # Check current safety status
         is_unsafe = check_safety(error_state=plant_state, safety_subset=safety_subset)
+        
+        # Check tactile safety warnings if available
+        tactile_unsafe = torch.zeros((self._num_envs,), dtype=torch.bool, device=self._device)
+        if tactile_safety_data is not None:
+            tactile_unsafe = self._check_tactile_safety(tactile_safety_data)
+        
+        # Combine traditional safety and tactile safety
+        combined_unsafe = is_unsafe | tactile_unsafe
 
         for i, energy in enumerate(energy_2d):
 
-            # Display current system status based on energy
-            if is_unsafe[i].item():
-                logging.info(f"current system {i} is unsafe")
+            # Display current system status based on energy and tactile data
+            if combined_unsafe[i].item():
+                if is_unsafe[i].item() and tactile_unsafe[i].item():
+                    logging.info(f"current system {i} is unsafe (both traditional and tactile)")
+                elif is_unsafe[i].item():
+                    logging.info(f"current system {i} is unsafe (traditional safety)")
+                else:
+                    logging.info(f"current system {i} is unsafe (tactile safety)")
             else:
                 logging.info(f"current system {i} is safe")
 
@@ -90,8 +113,8 @@ class Coordinator:
 
             elif self._last_action_mode[i] == ActionMode.STUDENT.value:
 
-                # Inside safety subset
-                if not is_unsafe[i].item():
+                # Inside safety subset and no tactile warnings
+                if not combined_unsafe[i].item():
                     self._action_mode[i] = ActionMode.STUDENT.value
                     self._plant_action[i] = hp_action[i]
                     logging.info(f"Continue HP-Student action")
@@ -99,9 +122,13 @@ class Coordinator:
                     terminal_stance_ddq[i] = hp_action[i]
                     action_mode[i] = ActionMode.STUDENT.value
 
-                # Outside safety envelope (bounded by epsilon)
+                # Outside safety envelope (bounded by epsilon) or tactile warnings
                 else:
-                    logging.info(f"Switch to HA-Teacher action for safety concern")
+                    if tactile_unsafe[i].item():
+                        logging.info(f"Switch to HA-Teacher action for tactile safety concern")
+                    else:
+                        logging.info(f"Switch to HA-Teacher action for safety concern")
+                    
                     self._action_mode[i] = ActionMode.TEACHER.value
                     self._plant_action[i] = ha_action[i]
 
@@ -111,6 +138,39 @@ class Coordinator:
                 raise RuntimeError(f"Unrecognized last action mode: {self._last_action_mode[i]} for {i}")
 
         return terminal_stance_ddq, action_mode
+    
+    def _check_tactile_safety(self, tactile_safety_data: dict) -> torch.Tensor:
+        """Check tactile safety warnings and determine if any environment should be considered unsafe.
+        
+        Args:
+            tactile_safety_data: Dictionary containing tactile safety warnings
+            
+        Returns:
+            Boolean tensor indicating which environments have tactile safety warnings
+        """
+        if tactile_safety_data is None:
+            return torch.zeros((self._num_envs,), dtype=torch.bool, device=self._device)
+        
+        # Combine all tactile safety warnings
+        tactile_unsafe = torch.zeros((self._num_envs,), dtype=torch.bool, device=self._device)
+        
+        # Check for high force warnings
+        if 'high_force_warning' in tactile_safety_data:
+            tactile_unsafe |= tactile_safety_data['high_force_warning']
+        
+        # Check for low friction warnings
+        if 'low_friction_warning' in tactile_safety_data:
+            tactile_unsafe |= tactile_safety_data['low_friction_warning']
+        
+        # Check for steep slope warnings
+        if 'steep_slope_warning' in tactile_safety_data:
+            tactile_unsafe |= tactile_safety_data['steep_slope_warning']
+        
+        # Check for high roughness warnings
+        if 'high_roughness_warning' in tactile_safety_data:
+            tactile_unsafe |= tactile_safety_data['high_roughness_warning']
+        
+        return tactile_unsafe
 
     @property
     def device(self):

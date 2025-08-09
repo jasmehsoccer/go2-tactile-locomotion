@@ -11,9 +11,11 @@ import numpy as np
 import torch
 
 from src.configs.defaults import sim_config
-from src.envs.go2_rewards import Go2Rewards
+from src.envs.go2_tactile_rewards import Go2TactileRewards
 from src.envs.robots.modules.controller import raibert_swing_leg_controller, qp_torque_optimizer
 from src.envs.robots.modules.gait_generator import phase_gait_generator
+from src.envs.robots.modules.gait_generator import adaptive_gait_generator
+from src.envs.robots.modules.sensor.tactile_sensor import TactileSensor
 from src.envs.robots import go2_robot, go2
 from src.envs.robots.modules.planner.path_planner import PathPlanner
 from src.envs.robots.motors import MotorControlMode, concatenate_motor_actions
@@ -149,8 +151,13 @@ class Go2WildExploreEnv:
         # HA-Teacher
         self.ha_teacher = HATeacher(num_envs=self._num_envs, teacher_cfg=config.ha_teacher, device=self._device)
 
-        # Gait scheduler
-        self._gait_generator = phase_gait_generator.PhaseGaitGenerator(self._robot, self._config.gait)
+        # Tactile sensor for terrain-aware locomotion
+        self._tactile_sensor = TactileSensor(num_envs=self._num_envs, device=self._device)
+        
+        # Gait scheduler with tactile feedback
+        self._gait_generator = adaptive_gait_generator.AdaptiveGaitGenerator(
+            self._robot, self._config.gait, tactile_sensor=self._tactile_sensor
+        )
 
         # Reference state
         self.desired_vx = config.desired_vx
@@ -207,8 +214,8 @@ class Go2WildExploreEnv:
         self.sub_goal_reach_flag = False
         self.sub_goal_reach_time = []
 
-        # Episodic statistics
-        self._go2_reward = Go2Rewards(self, reward_cfg=config.reward)
+        # Episodic statistics with tactile rewards
+        self._go2_reward = Go2TactileRewards(self, reward_cfg=config.reward)
         self._step_count = torch.zeros(self._num_envs, device=self._device)
         self._episode_length = self._config.episode_length_s / self._config.env_dt
         self._construct_observation_and_action_space()
@@ -294,6 +301,7 @@ class Go2WildExploreEnv:
             self._robot.reset_idx(env_ids)
             self._swing_leg_controller.reset_idx(env_ids)
             self._gait_generator.reset_idx(env_ids)
+            self._tactile_sensor.reset(env_ids)
             self._planner.reset()
             self._goal_position[env_ids, :2] = to_torch(self._planner.goal, dtype=torch.float32, device=self._device)
 
@@ -318,6 +326,10 @@ class Go2WildExploreEnv:
         for step in range(max(int(self._config.env_dt / self._robot.control_timestep), 1)):
             logging.info(f"config.env_dt: {self._config.env_dt}")
             logging.info(f"self._robot.control_timestep: {self._robot.control_timestep}")
+            
+            # Update tactile sensor with current robot state
+            self._tactile_sensor.update_sensor_data(self._robot, self._sim)
+            
             self._gait_generator.update()
             self._swing_leg_controller.update()
 
@@ -394,12 +406,18 @@ class Go2WildExploreEnv:
             # HA-Teacher action
             ha_action, dwell_flag = self.ha_teacher.get_action()
 
+            # Get tactile safety warnings
+            tactile_safety_data = None
+            if hasattr(self, '_tactile_sensor') and self._tactile_sensor is not None:
+                tactile_safety_data = self._tactile_sensor.get_safety_warnings()
+            
             self._terminal_stance_ddq, action_mode = self.coordinator.get_terminal_action(
                 hp_action=hp_action,
                 ha_action=ha_action,
                 plant_state=self._torque_optimizer.tracking_error,
                 safety_subset=self.ha_teacher.safety_subset,
-                dwell_flag=dwell_flag
+                dwell_flag=dwell_flag,
+                tactile_safety_data=tactile_safety_data
             )
             logging.info(f"hp_action: {hp_action}")
             logging.info(f"ha_action: {ha_action}")
@@ -564,9 +582,13 @@ class Go2WildExploreEnv:
         distance_obs = self.goal_distance.unsqueeze(dim=-1)
         yaw_diff_obs = self.goal_yaw_difference.unsqueeze(dim=-1)
         robot_obs = self._torque_optimizer.tracking_error[:, 2:]
-        # desired_wz_obs = to_torch([self.desired_wz], device=self._device).unsqueeze(dim=-1)
-
-        obs = torch.concatenate((distance_obs, yaw_diff_obs, robot_obs), dim=1)
+        
+        # Add tactile sensor data to observations
+        tactile_obs = self._tactile_sensor.get_tactile_state()
+        
+        # Concatenate all observations: [distance, yaw_diff, robot_state, tactile_data]
+        obs = torch.concatenate((distance_obs, yaw_diff_obs, robot_obs, tactile_obs), dim=1)
+        
         # if self._config.get("observation_noise", None) is not None and (not self._use_real_robot):
         #     obs += torch.randn_like(obs) * self._config.observation_noise
         return obs
