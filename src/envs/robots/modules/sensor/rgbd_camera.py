@@ -3,7 +3,7 @@ import time
 import os
 import cv2
 import numpy as np
-import open3d as o3d
+# import open3d as o3d  # Temporarily commented out
 from typing import List, Any
 
 import pylab as p
@@ -368,7 +368,7 @@ class RGBDCamera:
         return origin_in_world_frame, True
 
     def get_pcd_data(self, in_world_frame=True, visualize=False,
-                     write_ply=False, filename="pcd.ply") -> o3d.geometry.PointCloud:
+                     write_ply=False, filename="pcd.ply"):  # Temporarily removed return type
         """
         Obtain the point cloud data
         :param in_world_frame: In world frame or camera frame
@@ -451,22 +451,23 @@ class RGBDCamera:
         points = np.asarray(points)
         colors = rgb_image.reshape(-1, *rgb_image.shape[2:])
 
-        # Compose point cloud
-        point_cloud = o3d.geometry.PointCloud()
-        point_cloud.points = o3d.utility.Vector3dVector(points)
-        point_cloud.colors = o3d.utility.Vector3dVector(colors)
+        # Compose point cloud (Open3D temporarily disabled)
+        # point_cloud = o3d.geometry.PointCloud()
+        # point_cloud.points = o3d.utility.Vector3dVector(points)
+        # point_cloud.colors = o3d.utility.Vector3dVector(colors)
 
         # Whether to save as ply file
         if write_ply:
-            o3d.io.write_point_cloud(filename, point_cloud, write_ascii=True)
-            print(f"Point cloud data saved to {filename}")
+            # o3d.io.write_point_cloud(filename, point_cloud, write_ascii=True)
+            print(f"Point cloud saving temporarily disabled (Open3D not available)")
+            print(f"Would save to {filename}")
 
         # Visualize the point cloud
         if visualize:
-            o3d.visualization.draw_geometries([point_cloud],
-                                              zoom=0.8,
-                                              front=[0.0, 0.0, -1.0],
-                                              lookat=[0.0, 0.0, 0.0],
+            # o3d.visualization.draw_geometries([point_cloud],
+            #                                   zoom=0.8,
+            #                                   front=[0.0, 0.0, -1.0],
+            #                                   lookat=[0.0, 0.0, 0.0],
                                               up=[0.0, -1.0, 0.0])
 
         self._gym.end_access_image_tensors(self._sim)
