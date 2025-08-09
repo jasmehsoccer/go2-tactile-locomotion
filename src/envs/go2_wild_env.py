@@ -77,6 +77,37 @@ def create_sim(sim_conf):
     return gym, sim, viewer
 
 
+def create_sim_with_recording(sim_conf, enable_recording=True, recording_path="./videos/"):
+    """Create simulation with video recording capabilities."""
+    gym = gymapi.acquire_gym()
+    _, sim_device_id = gymutil.parse_device_str(sim_conf.sim_device)
+    
+    # Always use graphics device for recording (even headless)
+    if sim_conf.show_gui or enable_recording:
+        graphics_device_id = sim_device_id
+    else:
+        graphics_device_id = -1
+
+    sim = gym.create_sim(sim_device_id, graphics_device_id, sim_conf.physics_engine, sim_conf.sim_params)
+
+    viewer = None
+    if sim_conf.show_gui:
+        viewer = gym.create_viewer(sim, gymapi.CameraProperties())
+        gym.subscribe_viewer_keyboard_event(viewer, gymapi.KEY_ESCAPE, "QUIT")
+        gym.subscribe_viewer_keyboard_event(viewer, gymapi.KEY_V, "toggle_viewer_sync")
+    elif enable_recording:
+        # Create headless viewer for recording
+        viewer = gym.create_viewer(sim, gymapi.CameraProperties())
+        # Set camera properties for recording
+        camera_props = gymapi.CameraProperties()
+        camera_props.width = 1920
+        camera_props.height = 1080
+        camera_props.enable_tensors = True
+        gym.set_camera_properties(viewer, camera_props)
+
+    return gym, sim, viewer
+
+
 class Go2WildExploreEnv:
 
     def __init__(self,
@@ -84,7 +115,9 @@ class Go2WildExploreEnv:
                  config: ml_collections.ConfigDict(),
                  device: str = "cuda",
                  show_gui: bool = False,
-                 use_real_robot: bool = False):
+                 use_real_robot: bool = False,
+                 enable_recording: bool = True,
+                 recording_path: str = "./videos/"):
 
         self._num_envs = num_envs
         self._device = device
@@ -95,6 +128,18 @@ class Go2WildExploreEnv:
         self._init_map_flag = True
 
         self._use_real_robot = use_real_robot
+        
+        # Video recording settings
+        self._enable_recording = enable_recording
+        self._recording_path = recording_path
+        self._recording_frames = []
+        self._recording_episode = 0
+        self._capture_frequency = 5  # Capture every 5 steps by default
+        
+        # Create videos directory if recording is enabled
+        if self._enable_recording:
+            import os
+            os.makedirs(self._recording_path, exist_ok=True)
 
         with self._config.unlocked():
             if self._config.get('observation_noise', None) is not None:
@@ -108,7 +153,16 @@ class Go2WildExploreEnv:
             use_penetrating_contact=self._config.get('use_penetrating_contact', False)
         )
 
-        self._gym, self._sim, self._viewer = create_sim(self._sim_conf)
+        # Create simulation with recording capabilities
+        if self._enable_recording:
+            self._gym, self._sim, self._viewer = create_sim_with_recording(
+                self._sim_conf, 
+                enable_recording=self._enable_recording, 
+                recording_path=self._recording_path
+            )
+        else:
+            self._gym, self._sim, self._viewer = create_sim(self._sim_conf)
+
         self._create_terrain()
 
         self._init_positions = self._compute_init_positions()
@@ -287,6 +341,10 @@ class Go2WildExploreEnv:
         # Aggregate rewards
         self._extras["time_outs"] = self._episode_terminated()
         if env_ids.shape[0] > 0:
+            # Start recording for new episode
+            if self._enable_recording:
+                self.start_recording()
+            
             self._extras["episode"] = {}
             # self._extras["episode"]["cycle_count"] = torch.mean(
             #     self._gait_generator.true_phase[env_ids]) / (2 * torch.pi)
@@ -567,6 +625,10 @@ class Go2WildExploreEnv:
 
             if self._show_gui:
                 self._robot.render()
+            
+            # Capture frame for video recording (every few steps to avoid too many frames)
+            if self._enable_recording and self._step_count % getattr(self, '_capture_frequency', 5) == 0:
+                self.capture_frame()
 
         self._step_count += 1
         self._last_obs_buf = torch.clone(self._obs_buf)
@@ -604,6 +666,11 @@ class Go2WildExploreEnv:
 
     def _episode_terminated(self):
         timeout = (self._step_count >= self._episode_length)
+        
+        # Save video when episode times out
+        if self._enable_recording and torch.any(timeout):
+            self.stop_recording()
+            
         return timeout
 
     def update_episodic_statistics(self, env_ids):
@@ -676,6 +743,11 @@ class Go2WildExploreEnv:
 
         # Check the termination
         is_terminated = self._is_terminate()
+        
+        # Save video when episode ends
+        if self._enable_recording and (torch.any(is_terminated) or torch.any(is_fail)):
+            self.stop_recording()
+        
         # if torch.any(is_terminated):
         #     import pdb
         #     pdb.set_trace()
@@ -767,3 +839,107 @@ class Go2WildExploreEnv:
     @episode_length_buf.setter
     def episode_length_buf(self, new_length: torch.Tensor):
         self._step_count = to_torch(new_length, device=self._device)
+
+    def capture_frame(self):
+        """Capture current frame for video recording."""
+        if self._enable_recording and self._viewer is not None:
+            try:
+                # Capture frame from viewer
+                frame = self._gym.get_camera_image(
+                    self._sim, 
+                    self._viewer, 
+                    gymapi.IMAGE_COLOR
+                )
+                if frame is not None:
+                    self._recording_frames.append(frame)
+            except Exception as e:
+                print(f"Frame capture error: {e}")
+
+    def save_video(self, episode_num=None):
+        """Save recorded frames as video file."""
+        if not self._enable_recording or not self._recording_frames:
+            return
+        
+        try:
+            import cv2
+            import os
+            
+            if episode_num is None:
+                episode_num = self._recording_episode
+            
+            # Create filename
+            video_filename = os.path.join(
+                self._recording_path, 
+                f"go2_tactile_episode_{episode_num:04d}.mp4"
+            )
+            
+            # Get frame dimensions
+            if self._recording_frames:
+                height, width = self._recording_frames[0].shape[:2]
+                
+                # Create video writer
+                fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+                out = cv2.VideoWriter(video_filename, fourcc, 30.0, (width, height))
+                
+                # Write frames
+                for frame in self._recording_frames:
+                    out.write(frame)
+                
+                out.release()
+                print(f"Video saved: {video_filename}")
+                
+                # Clear frames for next episode
+                self._recording_frames = []
+                self._recording_episode += 1
+                
+        except ImportError:
+            print("OpenCV not available, cannot save video")
+        except Exception as e:
+            print(f"Video saving error: {e}")
+
+    def start_recording(self):
+        """Start video recording for current episode."""
+        if self._enable_recording:
+            self._recording_frames = []
+            print(f"Started recording episode {self._recording_episode}")
+
+    def stop_recording(self):
+        """Stop recording and save video."""
+        if self._enable_recording:
+            self.save_video()
+            print("Recording stopped and video saved")
+
+    @property
+    def enable_recording(self):
+        """Get video recording status."""
+        return self._enable_recording
+
+    @enable_recording.setter
+    def enable_recording(self, value: bool):
+        """Enable/disable video recording."""
+        self._enable_recording = value
+        if value:
+            import os
+            os.makedirs(self._recording_path, exist_ok=True)
+            print(f"Video recording enabled. Videos will be saved to: {self._recording_path}")
+        else:
+            print("Video recording disabled")
+
+    @property
+    def recording_path(self):
+        """Get video recording path."""
+        return self._recording_path
+
+    @recording_path.setter
+    def recording_path(self, path: str):
+        """Set video recording path."""
+        self._recording_path = path
+        if self._enable_recording:
+            import os
+            os.makedirs(self._recording_path, exist_ok=True)
+            print(f"Video recording path changed to: {self._recording_path}")
+
+    def set_recording_frequency(self, capture_every_n_steps: int = 5):
+        """Set how often to capture frames (every N steps)."""
+        self._capture_frequency = capture_every_n_steps
+        print(f"Frame capture frequency set to every {capture_every_n_steps} steps")
