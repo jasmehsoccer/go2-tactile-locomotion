@@ -57,7 +57,7 @@ class Coordinator:
         is_unsafe = check_safety(error_state=plant_state, safety_subset=safety_subset)
         
         # Check tactile safety warnings if available
-        tactile_unsafe = torch.zeros((self._num_envs,), dtype=torch.bool, device=self._device)
+        tactile_unsafe = torch.zeros((self._num_envs, 4), dtype=torch.bool, device=self._device)
         if tactile_safety_data is not None:
             tactile_unsafe = self._check_tactile_safety(tactile_safety_data)
         
@@ -67,8 +67,8 @@ class Coordinator:
         for i, energy in enumerate(energy_2d):
 
             # Display current system status based on energy and tactile data
-            if combined_unsafe[i].item():
-                if is_unsafe[i].item() and tactile_unsafe[i].item():
+            if combined_unsafe[i].any().item():
+                if is_unsafe[i].any().item() and tactile_unsafe[i].any().item():
                     logging.info(f"current system {i} is unsafe (both traditional and tactile)")
                 elif is_unsafe[i].item():
                     logging.info(f"current system {i} is unsafe (traditional safety)")
@@ -152,7 +152,7 @@ class Coordinator:
             return torch.zeros((self._num_envs,), dtype=torch.bool, device=self._device)
         
         # Combine all tactile safety warnings
-        tactile_unsafe = torch.zeros((self._num_envs,), dtype=torch.bool, device=self._device)
+        tactile_unsafe = torch.zeros((self._num_envs, 4), dtype=torch.bool, device=self._device)
         
         # Check for high force warnings
         if 'high_force_warning' in tactile_safety_data:

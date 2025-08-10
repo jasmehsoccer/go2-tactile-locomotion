@@ -1,5 +1,5 @@
-import rospy
-from nav_msgs.msg import OccupancyGrid, Odometry
+from .mock import rospy
+from .mock.nav_msgs import MockOccupancyGrid as OccupancyGrid, MockOdometry as Odometry
 from collections import deque
 from math import ceil, floor
 import numpy as np

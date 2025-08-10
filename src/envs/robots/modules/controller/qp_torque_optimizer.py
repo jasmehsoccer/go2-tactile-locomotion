@@ -303,7 +303,9 @@ class QPTorqueOptimizer:
         self._clip_grf = clip_grf
         self._use_full_qp = use_full_qp
         self._acc_lb = to_torch(acc_lb, device=self._device)
+        self._acc_lb = torch.stack([self._acc_lb] * self._num_envs, dim=0)
         self._acc_ub = to_torch(acc_ub, device=self._device)
+        self._acc_ub = torch.stack([self._acc_ub] * self._num_envs, dim=0)
 
         # Position and orientation kp/kd
         self._base_orientation_kp = to_torch(base_orientation_kp, device=self._device)
@@ -387,6 +389,9 @@ class QPTorqueOptimizer:
             device=self._device
         )
 
+        print(f"desired_acc_body_frame shape: {desired_acc_body_frame.shape}")
+        print(f"self._acc_lb shape: {self._acc_lb.shape}")
+        print(f"self._acc_ub shape: {self._acc_ub.shape}")
         return torch.clip(desired_acc_body_frame, self._acc_lb, self._acc_ub)
 
     def compute_model_acc(self,

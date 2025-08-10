@@ -3,7 +3,7 @@ import time
 import os
 import cv2
 import numpy as np
-# import open3d as o3d  # Temporarily commented out
+import open3d as o3d
 from typing import List, Any
 
 import pylab as p
@@ -452,9 +452,9 @@ class RGBDCamera:
         colors = rgb_image.reshape(-1, *rgb_image.shape[2:])
 
         # Compose point cloud (Open3D temporarily disabled)
-        # point_cloud = o3d.geometry.PointCloud()
-        # point_cloud.points = o3d.utility.Vector3dVector(points)
-        # point_cloud.colors = o3d.utility.Vector3dVector(colors)
+        point_cloud = o3d.geometry.PointCloud()
+        point_cloud.points = o3d.utility.Vector3dVector(points)
+        point_cloud.colors = o3d.utility.Vector3dVector(colors)
 
         # Whether to save as ply file
         if write_ply:
@@ -473,8 +473,8 @@ class RGBDCamera:
 
         self._gym.end_access_image_tensors(self._sim)
 
-        # Temporarily return None since Open3D is disabled
-        return None
+        # Open3D is now available
+        return point_cloud
 
     def save_img(self, img_data, filename, folder="./data/perception"):
         os.makedirs(folder, exist_ok=True)

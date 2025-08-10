@@ -8,7 +8,7 @@ import numpy as np
 import pybullet as p
 import torch
 
-import go2_interface
+from . import go2_interface
 from src.envs.robots import go2
 from src.envs.robots.modules.estimator import state_estimator
 from src.envs.robots.motors import MotorCommand, MotorControlMode

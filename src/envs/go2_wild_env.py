@@ -103,7 +103,7 @@ def create_sim_with_recording(sim_conf, enable_recording=True, recording_path=".
         camera_props.width = 1920
         camera_props.height = 1080
         camera_props.enable_tensors = True
-        gym.set_camera_properties(viewer, camera_props)
+        # gym.set_camera_properties(viewer, camera_props)
 
     return gym, sim, viewer
 
@@ -235,8 +235,8 @@ class Go2WildExploreEnv:
             base_position_kd=self._config.get('base_position_kd', np.array([10., 10., 10.])),
             base_orientation_kp=self._config.get('base_orientation_kp', np.array([50., 50., 0.])),
             base_orientation_kd=self._config.get('base_orientation_kd', np.array([10., 10., 10.])),
-            acc_lb=self._config.get('action_lb', np.array([-10, -10, -10, -20, -20, -20])),
-            acc_ub=self._config.get('action_ub', np.array([10, 10, 10, 20, 20, 20])),
+            acc_lb=np.array([-10, -10, -10, -20, -20, -20]),
+            acc_ub=np.array([10, 10, 10, 20, 20, 20]),
             weight_ddq=self._config.get('qp_weight_ddq', np.diag([20.0, 20.0, 5.0, 1.0, 1.0, .2])),
             foot_friction_coef=self._config.get('qp_foot_friction_coef', 0.7),
             clip_grf=self._config.get('clip_grf_in_sim') or self._use_real_robot,
