@@ -119,9 +119,14 @@ class MotorGroup:
                  motors: Tuple[MotorModel, ...] = (),
                  torque_delay_steps: int = 0):
 
+        print(f"DEBUG: MotorGroup constructor called with {len(motors)} motors")
+        print(f"DEBUG: Motor names: {[motor._name for motor in motors]}")
+        
         self._motors = motors
         self._num_envs = num_envs
         self._num_motors = len(motors)
+        print(f"DEBUG: _num_motors set to {self._num_motors}")
+        
         self._motor_control_mode = motors[0]._motor_control_mode
         self._device = device
         self._strength_ratios = torch.ones((self._num_envs, self._num_motors),
@@ -142,6 +147,9 @@ class MotorGroup:
                                      device=device)
         self._kps = to_torch([motor._kp for motor in motors], device=device)
         self._kds = to_torch([motor._kd for motor in motors], device=device)
+        print(f"DEBUG: _kps shape: {self._kps.shape}")
+        print(f"DEBUG: _kds shape: {self._kds.shape}")
+        
         self._torque_history = deque(maxlen=torque_delay_steps + 1)
         self._torque_history.append(
             torch.zeros((self._num_envs, self._num_motors), device=self._device))
@@ -173,10 +181,17 @@ class MotorGroup:
         motor_control_mode = motor_control_mode or self._motor_control_mode
         if motor_control_mode == MotorControlMode.POSITION:
             desired_position = command.desired_position
-            kp = self._kps
+            print(f"DEBUG: desired_position shape: {desired_position.shape}")
+            print(f"DEBUG: self._kps shape: {self._kps.shape}")
+            print(f"DEBUG: self._num_motors: {self._num_motors}")
+            
+            kp = self._kps.view(1, -1).expand(self._num_envs, -1)
+            print(f"DEBUG: kp shape after expand: {kp.shape}")
+            
             desired_velocity = torch.zeros((self._num_envs, self._num_motors),
                                            device=self._device)
-            kd = self._kds
+            kd = self._kds.view(1, -1).expand(self._num_envs, -1)
+            print(f"DEBUG: kd shape after expand: {kd.shape}")
             # desired_torque = torch.zeros((self._num_envs, self._num_motors),
             #                              device=self._device)
         else:  # HYBRID case
@@ -187,6 +202,14 @@ class MotorGroup:
             self._torque_history.append(command.desired_extra_torque)
             self._torque_output = 0 * self._torque_output + 1. * self._torque_history[0]
 
+        print(f"DEBUG: About to compute total_torque")
+        print(f"DEBUG: kp shape: {kp.shape}")
+        print(f"DEBUG: desired_position shape: {desired_position.shape}")
+        print(f"DEBUG: current_position shape: {current_position.shape}")
+        print(f"DEBUG: kd shape: {kd.shape}")
+        print(f"DEBUG: desired_velocity shape: {desired_velocity.shape}")
+        print(f"DEBUG: current_velocity shape: {current_velocity.shape}")
+        
         total_torque = (kp * (desired_position - current_position) + kd *
                         (desired_velocity - current_velocity) + self._torque_output)
         applied_torque = self._clip_torques(total_torque, current_velocity)
