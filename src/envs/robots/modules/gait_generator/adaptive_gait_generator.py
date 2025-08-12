@@ -26,9 +26,9 @@ class AdaptiveGaitGenerator(phase_gait_generator.PhaseGaitGenerator):
         self.default_contact_time = gait_config.get('contact_time', 0.5)
         
         # Adaptive parameters (will be updated based on tactile feedback)
-        self.adaptive_stride_length = self.default_stride_length * torch.ones_like(self.true_phase)
-        self.adaptive_swing_height = self.default_swing_height * torch.ones_like(self.true_phase)
-        self.adaptive_contact_time = self.default_contact_time * torch.ones_like(self.true_phase)
+        self.adaptive_stride_length = self.default_stride_length * torch.ones(self._num_envs, 4, device=self._device)
+        self.adaptive_swing_height = self.default_swing_height * torch.ones(self._num_envs, 4, device=self._device)
+        self.adaptive_contact_time = self.default_contact_time * torch.ones(self._num_envs, 4, device=self._device)
         
         # Terrain adaptation history for smooth transitions
         self.adaptation_smoothing_factor = 0.1
@@ -85,14 +85,14 @@ class AdaptiveGaitGenerator(phase_gait_generator.PhaseGaitGenerator):
         # Calculate foot phases based on true phase and offsets
         # Create tensor with shape [num_envs, 4] instead of [num_envs, 1]
         num_envs = self.true_phase.shape[0]
-        foot_phases = torch.zeros(num_envs, 4, device=self.true_phase.device)
+        foot_phases = torch.zeros(self._num_envs, 4, device=self._device, dtype=torch.float32)
         
         for foot_idx in range(4):
             # Get phase offset for this foot
-            phase_offset = self.initial_offset[foot_idx]
+            phase_offset = self._config.initial_offset[foot_idx]
             
             # Calculate foot phase - expand true_phase to match foot_phases dimensions
-            foot_phases[:, foot_idx] = (self.true_phase.squeeze(1) + phase_offset) % (2 * np.pi)
+            print(f"foot_phases shape: {foot_phases.shape}, foot_idx: {foot_idx}"); foot_phases[:, foot_idx] = (self.true_phase.view(-1, 1) + phase_offset) % (2 * np.pi)
         
         return foot_phases
     

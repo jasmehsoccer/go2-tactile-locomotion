@@ -389,6 +389,9 @@ class QPTorqueOptimizer:
             device=self._device
         )
 
+        print(f"desired_acc_body_frame shape: {desired_acc_body_frame.shape}")
+        print(f"self._acc_lb shape: {self._acc_lb.shape}")
+        print(f"self._acc_ub shape: {self._acc_ub.shape}")
         return torch.clip(desired_acc_body_frame, self._acc_lb, self._acc_ub)
 
     def compute_model_acc(self,

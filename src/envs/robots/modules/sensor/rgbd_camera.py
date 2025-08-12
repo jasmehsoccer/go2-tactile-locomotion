@@ -3,7 +3,7 @@ import time
 import os
 import cv2
 import numpy as np
-# import open3d as o3d  # Temporarily commented out
+import open3d as o3d
 from typing import List, Any
 
 import pylab as p
@@ -464,10 +464,10 @@ class RGBDCamera:
             points = np.asarray(points)
             colors = rgb_image.reshape(-1, *rgb_image.shape[2:])
 
-            # Compose point cloud (Open3D temporarily disabled)
-            # point_cloud = o3d.geometry.PointCloud()
-            # point_cloud.points = o3d.utility.Vector3dVector(points)
-            # point_cloud.colors = o3d.utility.Vector3dVector(colors)
+            # Compose point cloud
+            point_cloud = o3d.geometry.PointCloud()
+            point_cloud.points = o3d.utility.Vector3dVector(points)
+            point_cloud.colors = o3d.utility.Vector3dVector(colors)
 
             # Whether to save as ply file
             if write_ply:
@@ -494,8 +494,8 @@ class RGBDCamera:
                 processing_time = time.time() - start_time
                 self._env.update_system_statistics('camera', 'processing_times', processing_time)
 
-            # Temporarily return None since Open3D is disabled
-            return None
+            # Open3D is now available
+            return point_cloud
             
         except Exception as e:
             # Update camera error statistics

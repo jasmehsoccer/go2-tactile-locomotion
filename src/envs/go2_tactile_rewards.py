@@ -231,10 +231,10 @@ class Go2TactileRewards(Go2Rewards):
         stride_scale = self._get_expected_stride_scale(terrain_class_idx)
         return 2.0 - stride_scale  # Higher swing for lower stride
     
-    def compute_reward(self) -> torch.Tensor:
+    def compute_reward(self, err_prev, err_next, is_fail, delta_action) -> torch.Tensor:
         """Compute total reward including tactile components."""
         # Get base reward from parent class
-        base_reward = super().compute_reward()
+        base_reward = super().compute_reward(err_prev, err_next, is_fail, delta_action)
         
         # Add tactile rewards
         tactile_rewards = self.compute_tactile_rewards()
@@ -255,6 +255,29 @@ class Go2TactileRewards(Go2Rewards):
         return self.compute_tactile_rewards()
     
     def update_episodic_statistics(self, env_ids: torch.Tensor):
+        def compute_reward(self, err_prev, err_next, is_fail, delta_action) -> torch.Tensor:
+            """Compute combined base and tactile rewards.
+            
+            Args:
+                err_prev: Previous error state
+                err_next: Current error state
+                is_fail: Failure flag
+                delta_action: Action delta
+            
+            Returns:
+                Combined reward tensor
+            """
+            # Get base reward from parent class
+            base_reward = super().compute_reward(err_prev, err_next, is_fail, delta_action)
+            
+            # Get tactile rewards
+            tactile_rewards = self.compute_tactile_rewards()
+            
+        # Combine rewards (simple addition for now)
+        total_tactile_reward = sum(tactile_rewards.values()) if tactile_rewards else torch.tensor(0.0, device=base_reward.device)
+        
+        return base_reward + total_tactile_reward
+
         """Update episodic statistics including tactile rewards."""
         super().update_episodic_statistics(env_ids)
         
