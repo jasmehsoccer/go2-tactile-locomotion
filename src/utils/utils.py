@@ -40,6 +40,10 @@ def energy_value_2d(state: torch.Tensor, p_mat: torch.Tensor) -> torch.Tensor:
 
 def check_safety(error_state: torch.Tensor, safety_subset: torch.Tensor):
     """Check current safety condition w.r.t the system's error states"""
+    # Ensure safety_subset has the right shape for broadcasting
+    if safety_subset.dim() == 1:
+        safety_subset = safety_subset.unsqueeze(0)  # Add batch dimension
+    
     is_activate = torch.abs(error_state[:, 2:]) >= safety_subset
     return is_activate.any(dim=1)
 

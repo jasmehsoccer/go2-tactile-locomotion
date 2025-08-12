@@ -2,7 +2,7 @@
 
 import torch
 import numpy as np
-from typing import Dict, Optional, Tuple
+from typing import Dict, Optional, Tuple, List
 from isaacgym import gymtorch
 
 
@@ -279,9 +279,274 @@ class TactileSensor:
         """Get current safety warnings.
         
         Returns:
-            Dictionary containing safety warning tensors
+            Dictionary of safety warnings for each foot
         """
-        return self._safety_warnings.copy()
+        return self._safety_warnings
+
+    def get_performance_metrics(self) -> Dict[str, float]:
+        """Get performance metrics for console output during training.
+        
+        Returns:
+            Dictionary of performance metrics
+        """
+        metrics = {}
+        
+        # Terrain classification accuracy
+        if hasattr(self, '_terrain_history') and self._terrain_history is not None:
+            # Calculate terrain stability (lower variance = more stable)
+            terrain_stability = torch.var(self._terrain_history, dim=-1).mean().item()
+            metrics['terrain_stability'] = terrain_stability
+            
+            # Terrain classification confidence
+            terrain_confidence = self._calculate_terrain_confidence()
+            metrics['terrain_confidence'] = terrain_confidence
+        
+        # Safety performance
+        if hasattr(self, '_safety_warnings'):
+            total_warnings = sum(warning.sum().item() for warning in self._safety_warnings.values())
+            safety_score = max(0, 100 - total_warnings * 10)  # 100% if no warnings
+            metrics['safety_score'] = safety_score
+            
+            # Specific warning counts
+            for warning_name, warning_tensor in self._safety_warnings.items():
+                warning_count = warning_tensor.sum().item()
+                if warning_count > 0:
+                    metrics[f'{warning_name}_count'] = warning_count
+            
+            # Safety trend analysis
+            safety_trend = self._analyze_safety_trends()
+            metrics['safety_trend'] = safety_trend
+        
+        # Gait adaptation performance
+        if hasattr(self, '_gait_adjustments'):
+            stride_adaptation = torch.std(self._gait_adjustments['stride_scale']).item()
+            swing_adaptation = torch.std(self._gait_adjustments['swing_height']).item()
+            contact_adaptation = torch.std(self._gait_adjustments['contact_time']).item()
+            
+            metrics['stride_adaptation'] = stride_adaptation
+            metrics['swing_adaptation'] = swing_adaptation
+            metrics['contact_adaptation'] = contact_adaptation
+            
+            # Adaptation effectiveness
+            adaptation_effectiveness = self._calculate_adaptation_effectiveness()
+            metrics['adaptation_effectiveness'] = adaptation_effectiveness
+        
+        # Terrain awareness
+        if hasattr(self, '_terrain_roughness') and hasattr(self, '_terrain_slope'):
+            avg_roughness = self._terrain_roughness.mean().item()
+            avg_slope = self._terrain_slope.mean().item()
+            
+            metrics['avg_terrain_roughness'] = avg_roughness
+            metrics['avg_terrain_slope'] = avg_slope
+            
+            # Terrain difficulty assessment
+            terrain_difficulty = self._assess_terrain_difficulty()
+            metrics['terrain_difficulty'] = terrain_difficulty
+        
+        # Contact quality
+        if hasattr(self, '_foot_contacts'):
+            contact_ratio = self._foot_contacts.float().mean().item()
+            metrics['foot_contact_ratio'] = contact_ratio
+            
+            # Contact stability
+            contact_stability = self._calculate_contact_stability()
+            metrics['contact_stability'] = contact_stability
+        
+        # Tactile learning progress
+        learning_progress = self._assess_tactile_learning()
+        metrics['tactile_learning_progress'] = learning_progress
+        
+        return metrics
+
+    def _calculate_terrain_confidence(self) -> float:
+        """Calculate confidence in terrain classification."""
+        if not hasattr(self, '_terrain_history') or self._terrain_history is None:
+            return 0.0
+        
+        # Calculate consistency in terrain classification
+        terrain_variance = torch.var(self._terrain_history, dim=-1)
+        confidence = torch.exp(-terrain_variance * 10).mean().item()  # Higher confidence for lower variance
+        return confidence
+
+    def _analyze_safety_trends(self) -> float:
+        """Analyze safety performance trends."""
+        if not hasattr(self, '_safety_history'):
+            self._safety_history = []
+            return 0.0
+        
+        # Get current safety score
+        current_safety = 100 - sum(warning.sum().item() for warning in self._safety_warnings.values()) * 10
+        self._safety_history.append(current_safety)
+        
+        # Keep only last 20 safety scores
+        if len(self._safety_history) > 20:
+            self._safety_history = self._safety_history[-20:]
+        
+        # Calculate trend (positive = improving safety)
+        if len(self._safety_history) >= 10:
+            recent_avg = sum(self._safety_history[-10:]) / 10
+            early_avg = sum(self._safety_history[:10]) / 10
+            if early_avg != 0:
+                return ((recent_avg - early_avg) / early_avg) * 100
+        
+        return 0.0
+
+    def _calculate_adaptation_effectiveness(self) -> float:
+        """Calculate how effective gait adaptations are."""
+        if not hasattr(self, '_gait_adjustments'):
+            return 0.0
+        
+        # Measure how much the robot is adapting to terrain
+        stride_var = torch.std(self._gait_adjustments['stride_scale']).item()
+        swing_var = torch.std(self._gait_adjustments['swing_height']).item()
+        contact_var = torch.std(self._gait_adjustments['contact_time']).item()
+        
+        # Higher variance indicates more adaptation (good for challenging terrain)
+        adaptation_level = (stride_var + swing_var + contact_var) / 3
+        
+        # Normalize to 0-100 scale
+        effectiveness = min(100, adaptation_level * 100)
+        return effectiveness
+
+    def _assess_terrain_difficulty(self) -> float:
+        """Assess current terrain difficulty level."""
+        if not hasattr(self, '_terrain_roughness') or not hasattr(self, '_terrain_slope'):
+            return 0.0
+        
+        # Combine roughness and slope for difficulty assessment
+        roughness_factor = self._terrain_roughness.mean().item() * 10  # Scale up roughness
+        slope_factor = self._terrain_slope.mean().item() * 5  # Scale up slope
+        
+        # Higher values = more difficult terrain
+        difficulty = (roughness_factor + slope_factor) / 2
+        return min(100, difficulty * 100)  # Cap at 100%
+
+    def _calculate_contact_stability(self) -> float:
+        """Calculate foot contact stability."""
+        if not hasattr(self, '_foot_contacts') or not hasattr(self, '_contact_history'):
+            self._contact_history = []
+            return 0.0
+        
+        # Calculate current contact pattern
+        current_contacts = self._foot_contacts.sum(dim=1).float().mean().item()
+        self._contact_history.append(current_contacts)
+        
+        # Keep only last 20 contact patterns
+        if len(self._contact_history) > 20:
+            self._contact_history = self._contact_history[-20:]
+        
+        # Calculate stability (lower variance = more stable)
+        if len(self._contact_history) >= 5:
+            contact_variance = np.var(self._contact_history)
+            stability = max(0, 100 - contact_variance * 100)
+            return stability
+        
+        return 100.0
+
+    def _assess_tactile_learning(self) -> float:
+        """Assess overall tactile learning progress."""
+        # Combine multiple factors for learning assessment
+        factors = []
+        
+        # Safety improvement
+        if hasattr(self, '_safety_trend'):
+            safety_trend = getattr(self, '_safety_trend', 0)
+            factors.append(max(0, min(100, safety_trend + 50)))  # Convert to 0-100 scale
+        
+        # Adaptation effectiveness
+        if hasattr(self, '_gait_adjustments'):
+            adaptation_eff = self._calculate_adaptation_effectiveness()
+            factors.append(adaptation_eff)
+        
+        # Terrain confidence
+        terrain_conf = self._calculate_terrain_confidence()
+        factors.append(terrain_conf * 100)
+        
+        # Contact stability
+        contact_stab = self._calculate_contact_stability()
+        factors.append(contact_stab)
+        
+        if factors:
+            return sum(factors) / len(factors)
+        return 50.0  # Default neutral score
+
+    def get_tactile_performance_summary(self) -> Dict[str, str]:
+        """Get a human-readable summary of tactile performance."""
+        metrics = self.get_performance_metrics()
+        summary = {}
+        
+        # Safety Performance
+        safety_score = metrics.get('safety_score', 0)
+        if safety_score >= 90:
+            summary['safety'] = "🟢 EXCELLENT - Very safe operation"
+        elif safety_score >= 70:
+            summary['safety'] = "🟡 GOOD - Generally safe with minor warnings"
+        else:
+            summary['safety'] = "🔴 POOR - Many safety concerns"
+        
+        # Terrain Adaptation
+        adaptation_eff = metrics.get('adaptation_effectiveness', 0)
+        if adaptation_eff >= 70:
+            summary['adaptation'] = "🟢 EXCELLENT - Highly adaptive to terrain"
+        elif adaptation_eff >= 40:
+            summary['adaptation'] = "🟡 GOOD - Moderately adaptive"
+        else:
+            summary['adaptation'] = "🔴 POOR - Limited terrain adaptation"
+        
+        # Terrain Awareness
+        terrain_conf = metrics.get('terrain_confidence', 0)
+        if terrain_conf >= 0.8:
+            summary['awareness'] = "🟢 EXCELLENT - Clear terrain understanding"
+        elif terrain_conf >= 0.5:
+            summary['awareness'] = "🟡 GOOD - Reasonable terrain awareness"
+        else:
+            summary['awareness'] = "🔴 POOR - Unclear terrain perception"
+        
+        # Learning Progress
+        learning_prog = metrics.get('tactile_learning_progress', 0)
+        if learning_prog >= 75:
+            summary['learning'] = "🟢 EXCELLENT - Rapid tactile learning"
+        elif learning_prog >= 50:
+            summary['learning'] = "🟡 GOOD - Steady learning progress"
+        else:
+            summary['learning'] = "🔴 POOR - Slow or stalled learning"
+        
+        return summary
+
+    def get_tactile_recommendations(self) -> List[str]:
+        """Get specific recommendations for improving tactile performance."""
+        metrics = self.get_performance_metrics()
+        recommendations = []
+        
+        # Safety recommendations
+        safety_score = metrics.get('safety_score', 0)
+        if safety_score < 70:
+            recommendations.append("🔴 Reduce terrain difficulty - too many safety warnings")
+            recommendations.append("🔴 Check tactile sensor calibration and thresholds")
+        
+        # Adaptation recommendations
+        adaptation_eff = metrics.get('adaptation_effectiveness', 0)
+        if adaptation_eff < 40:
+            recommendations.append("🟡 Increase gait adaptation sensitivity")
+            recommendations.append("🟡 Check terrain classification accuracy")
+        
+        # Terrain awareness recommendations
+        terrain_conf = metrics.get('terrain_confidence', 0)
+        if terrain_conf < 0.5:
+            recommendations.append("🟡 Improve terrain sensor resolution")
+            recommendations.append("🟡 Check for sensor noise or interference")
+        
+        # Learning recommendations
+        learning_prog = metrics.get('tactile_learning_progress', 0)
+        if learning_prog < 50:
+            recommendations.append("🟡 Reduce learning rate for more stable progress")
+            recommendations.append("🟡 Provide more diverse terrain experiences")
+        
+        # Positive feedback
+        if safety_score >= 90 and adaptation_eff >= 70:
+            recommendations.append("🟢 Excellent performance! Consider more challenging terrain")
+        
+        return recommendations
         
     def get_gait_adjustments(self) -> Dict[str, torch.Tensor]:
         """Get current gait adjustments.

@@ -1,5 +1,5 @@
-import rospy
-from nav_msgs.msg import OccupancyGrid, Odometry
+# import rospy  # Temporarily commented out for debugging
+# from nav_msgs.msg import OccupancyGrid, Odometry
 from collections import deque
 from math import ceil, floor
 import numpy as np
@@ -12,9 +12,9 @@ import time
 class SLAM:
     def __init__(self, max_buffer_size=5, resolution=0.03, blur_sigma=0.5, smooth_lin_vel_ratio=0.5, port=9999,
                  ip='192.168.123.161'):
-        rospy.init_node('listener', anonymous=True)
-        rospy.Subscriber('occupancy', OccupancyGrid, self.map_callback)
-        rospy.Subscriber('/t265/odom/sample', Odometry, self.odom_callback)
+        # rospy.init_node('listener', anonymous=True)
+        # rospy.Subscriber('occupancy', OccupancyGrid, self.map_callback)
+        # rospy.Subscriber('/t265/odom/sample', Odometry, self.odom_callback)
 
         self.max_buffer_size = max_buffer_size
         self.resolution = resolution

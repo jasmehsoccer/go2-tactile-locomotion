@@ -149,6 +149,42 @@ class HATeacher:
 
         return actions, dwell_flags
 
+    def is_active(self) -> bool:
+        """Check if the HA-teacher is currently active.
+        
+        Returns:
+            True if the teacher is active in any environment, False otherwise
+        """
+        return torch.any(self._teacher_activate).item()
+
+    def get_activation_status(self) -> torch.Tensor:
+        """Get the activation status for all environments.
+        
+        Returns:
+            Tensor indicating which environments have active teachers
+        """
+        return self._teacher_activate.clone()
+
+    def get_activation_ratio(self) -> float:
+        """Get the ratio of environments with active teachers.
+        
+        Returns:
+            Ratio of active environments (0.0 to 1.0)
+        """
+        return self._teacher_activate.float().mean().item()
+
+    def get_energy_levels(self) -> torch.Tensor:
+        """Get current energy levels for all environments.
+        
+        Returns:
+            Energy levels for each environment
+        """
+        if self._plant_state[0] is not None:
+            energy_2d = energy_value_2d(state=self._plant_state[0][:, 2:], 
+                                       p_mat=to_torch(MATRIX_P, device=self._device))
+            return energy_2d
+        return torch.zeros(self._num_envs, device=self._device)
+
     def realtime_patch(self, idx):
         roll, pitch, yaw = self._plant_state[idx, 3:6]
         self._patch_kp[idx, :], self._patch_kd[idx, :] = self.system_patch(roll=roll.cpu(), pitch=pitch.cpu(),

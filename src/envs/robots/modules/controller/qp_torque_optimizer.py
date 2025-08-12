@@ -303,7 +303,9 @@ class QPTorqueOptimizer:
         self._clip_grf = clip_grf
         self._use_full_qp = use_full_qp
         self._acc_lb = to_torch(acc_lb, device=self._device)
+        self._acc_lb = torch.stack([self._acc_lb] * self._num_envs, dim=0)
         self._acc_ub = to_torch(acc_ub, device=self._device)
+        self._acc_ub = torch.stack([self._acc_ub] * self._num_envs, dim=0)
 
         # Position and orientation kp/kd
         self._base_orientation_kp = to_torch(base_orientation_kp, device=self._device)
@@ -420,8 +422,15 @@ class QPTorqueOptimizer:
 
         desired_motor_position = self._robot.get_motor_angles_from_foot_positions(foot_position_local)
 
+        # Expand foot contact state from (num_envs, 4) to (num_envs, 12) to match motor indices
+        # Each foot has 3 joints: hip, thigh, calf
         contact_state_expanded = foot_contact_state.repeat_interleave(3, dim=1)
-
+        
+        # Ensure all tensors have compatible shapes for torch.where
+        # motor_positions and desired_motor_position should be (num_envs, 12)
+        # motor_velocities should be (num_envs, 12)
+        # motor_torques should be (num_envs, 12)
+        
         desired_position = torch.where(contact_state_expanded,
                                        self._robot.motor_positions,
                                        desired_motor_position)
