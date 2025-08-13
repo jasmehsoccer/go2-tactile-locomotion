@@ -887,10 +887,10 @@ class Go2WildExploreEnv:
         print("📷 CAMERA SYSTEM STATISTICS:")
         print("-" * 60)
         camera_stats = self._system_statistics['camera']
-        print(f"   🎥 Frames Captured: {camera_stats['frames_captured']:,}")
-        print(f"   ☁️ Point Clouds Generated: {camera_stats['point_clouds_generated']:,}")
-        print(f"   🗺️ BEV Maps Created: {camera_stats['bev_maps_created']:,}")
-        print(f"   ❌ Camera Errors: {camera_stats['camera_errors']:,}")
+        print(f"   🎥 Frames Captured: {int(camera_stats['frames_captured']):,}")
+        print(f"   ☁️ Point Clouds Generated: {int(camera_stats['point_clouds_generated']):,}")
+        print(f"   🗺️ BEV Maps Created: {int(camera_stats['bev_maps_created']):,}")
+        print(f"   ❌ Camera Errors: {int(camera_stats['camera_errors']):,}")
         
         if camera_stats['processing_times']:
             avg_processing = sum(camera_stats['processing_times']) / len(camera_stats['processing_times'])
@@ -908,11 +908,11 @@ class Go2WildExploreEnv:
         print(f"\n🗺️ PATH PLANNING STATISTICS:")
         print("-" * 60)
         planning_stats = self._system_statistics['path_planning']
-        print(f"   🛤️ Paths Generated: {planning_stats['paths_generated']:,}")
-        print(f"   ✅ Planning Success Rate: {planning_stats['planning_success_rate']:.1f}%")
-        print(f"   📏 Average Path Length: {planning_stats['average_path_length']:.2f}m")
-        print(f"   🎯 Goals Reached: {planning_stats['goal_reached_count']:,}")
-        print(f"   ❌ Planning Failures: {planning_stats['planning_failures']:,}")
+        print(f"   🛤️ Paths Generated: {int(planning_stats['paths_generated']):,}")
+        print(f"   ✅ Planning Success Rate: {float(planning_stats['planning_success_rate']):.1f}%")
+        print(f"   📏 Average Path Length: {float(planning_stats['average_path_length']):.2f}m")
+        print(f"   🎯 Goals Reached: {int(planning_stats['goal_reached_count']):,}")
+        print(f"   ❌ Planning Failures: {int(planning_stats['planning_failures']):,}")
         
         if planning_stats['planning_times']:
             avg_planning = sum(planning_stats['planning_times']) / len(planning_stats['planning_times'])
@@ -931,11 +931,11 @@ class Go2WildExploreEnv:
         print(f"\n👆 TACTILE SYSTEM STATISTICS:")
         print("-" * 60)
         tactile_stats = self._system_statistics['tactile']
-        print(f"   🛡️ Safety Warnings: {tactile_stats['safety_warnings_total']:,}")
-        print(f"   🌍 Terrain Classifications: {tactile_stats['terrain_classifications']:,}")
-        print(f"   🔄 Gait Adaptations: {tactile_stats['gait_adaptations']:,}")
-        print(f"   👣 Contact Events: {tactile_stats['contact_events']:,}")
-        print(f"   📡 Sensor Readings: {tactile_stats['sensor_readings']:,}")
+        print(f"   🛡️ Safety Warnings: {int(tactile_stats['safety_warnings_total']):,}")
+        print(f"   🌍 Terrain Classifications: {int(tactile_stats['terrain_classifications']):,}")
+        print(f"   🔄 Gait Adaptations: {int(tactile_stats['gait_adaptations']):,}")
+        print(f"   👣 Contact Events: {int(tactile_stats['contact_events']):,}")
+        print(f"   📡 Sensor Readings: {int(tactile_stats['sensor_readings']):,}")
         
         # Tactile performance assessment
         if tactile_stats['safety_warnings_total'] == 0:
@@ -949,10 +949,10 @@ class Go2WildExploreEnv:
         print(f"\n🎮 CONTROL SYSTEM STATISTICS:")
         print("-" * 60)
         control_stats = self._system_statistics['control']
-        print(f"   ⚙️ Torque Optimizations: {control_stats['torque_optimizations']:,}")
-        print(f"   🔢 QP Solver Iterations: {control_stats['qp_solver_iterations']:,}")
-        print(f"   ❌ Control Errors: {control_stats['control_errors']:,}")
-        print(f"   🎯 Action Executions: {control_stats['action_executions']:,}")
+        print(f"   ⚙️ Torque Optimizations: {int(control_stats['torque_optimizations']):,}")
+        print(f"   🔢 QP Solver Iterations: {int(control_stats['qp_solver_iterations']):,}")
+        print(f"   ❌ Control Errors: {int(control_stats['control_errors']):,}")
+        print(f"   🎯 Action Executions: {int(control_stats['action_executions']):,}")
         
         # Control performance assessment
         if control_stats['control_errors'] == 0:
@@ -966,11 +966,11 @@ class Go2WildExploreEnv:
         print(f"\n🧭 NAVIGATION STATISTICS:")
         print("-" * 60)
         nav_stats = self._system_statistics['navigation']
-        print(f"   🚶 Distance Traveled: {nav_stats['distance_traveled']:.2f}m")
-        print(f"   🎯 Goal Progress: {nav_stats['goal_progress']:.1f}%")
-        print(f"   💥 Collision Events: {nav_stats['collision_events']:,}")
-        print(f"   🪂 Fall Events: {nav_stats['fall_events']:,}")
-        print(f"   ✅ Successful Episodes: {nav_stats['successful_episodes']:,}")
+        print(f"   🚶 Distance Traveled: {float(nav_stats['distance_traveled']):.2f}m")
+        print(f"   🎯 Goal Progress: {float(nav_stats['goal_progress']):.1f}%")
+        print(f"   💥 Collision Events: {int(nav_stats['collision_events']):,}")
+        print(f"   🪂 Fall Events: {int(nav_stats['fall_events']):,}")
+        print(f"   ✅ Successful Episodes: {int(nav_stats['successful_episodes']):,}")
         
         # Navigation performance assessment
         if nav_stats['fall_events'] == 0 and nav_stats['collision_events'] == 0:
