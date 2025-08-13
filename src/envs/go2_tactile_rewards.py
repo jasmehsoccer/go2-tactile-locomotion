@@ -115,8 +115,8 @@ class Go2TactileRewards(Go2Rewards):
                     expected_swing_scale = self._get_expected_swing_scale(terrain_class_idx)
                     
                     # Current gait parameters normalized by defaults
-                                current_stride_scale = stride_length[env_idx, foot_idx] / self._env._gait_generator.default_stride_length
-            current_swing_scale = swing_height[env_idx, foot_idx] / self._env._gait_generator.default_swing_height
+                    current_stride_scale = stride_length[env_idx, foot_idx] / self._env._gait_generator.default_stride_length
+                    current_swing_scale = swing_height[env_idx, foot_idx] / self._env._gait_generator.default_swing_height
                     
                     # Reward for matching expected adaptations
                     stride_match = 1.0 - torch.abs(current_stride_scale - expected_stride_scale)
@@ -255,29 +255,6 @@ class Go2TactileRewards(Go2Rewards):
         return self.compute_tactile_rewards()
     
     def update_episodic_statistics(self, env_ids: torch.Tensor):
-        def compute_reward(self, err_prev, err_next, is_fail, delta_action) -> torch.Tensor:
-            """Compute combined base and tactile rewards.
-            
-            Args:
-                err_prev: Previous error state
-                err_next: Current error state
-                is_fail: Failure flag
-                delta_action: Action delta
-            
-            Returns:
-                Combined reward tensor
-            """
-            # Get base reward from parent class
-            base_reward = super().compute_reward(err_prev, err_next, is_fail, delta_action)
-            
-            # Get tactile rewards
-            tactile_rewards = self.compute_tactile_rewards()
-            
-        # Combine rewards (simple addition for now)
-        total_tactile_reward = sum(tactile_rewards.values()) if tactile_rewards else torch.tensor(0.0, device=base_reward.device)
-        
-        return base_reward + total_tactile_reward
-
         """Update episodic statistics including tactile rewards."""
         super().update_episodic_statistics(env_ids)
         
