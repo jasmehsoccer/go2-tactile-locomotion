@@ -808,9 +808,12 @@ class Go2WildExploreEnv:
         self._extras["episode"]["ep_step"] = self._step_count
 
         for reward_name in self._go2_reward.episode_sums.keys():
-            # Stepwise reward
+            # Stepwise reward - ensure it's numeric
             step_reward = self._go2_reward.episode_sums[reward_name][env_ids]
-            self._extras["episode"][reward_name] = step_reward
+            if isinstance(step_reward, torch.Tensor):
+                self._extras["episode"][reward_name] = step_reward.mean().item()
+            else:
+                self._extras["episode"][reward_name] = float(step_reward)
 
         # Add performance metrics for console output
         if hasattr(self, '_go2_reward') and hasattr(self._go2_reward, 'episode_sums'):
@@ -822,23 +825,38 @@ class Go2WildExploreEnv:
                 orientation_error = self._torque_optimizer.tracking_error[:, 3:6].norm(dim=1).mean().item()
                 self._extras["episode"]["orientation_tracking"] = orientation_error
             
-            # Get tactile performance metrics
+            # Get tactile performance metrics - convert to numeric summary
             if hasattr(self, '_tactile_sensor') and self._tactile_sensor is not None:
                 try:
                     tactile_metrics = self._tactile_sensor.get_performance_metrics()
-                    self._extras["episode"]["tactile_performance"] = tactile_metrics
+                    # Convert dict to numeric summary for RSL-RL compatibility
+                    if isinstance(tactile_metrics, dict):
+                        # Use safety score as the main metric
+                        safety_score = tactile_metrics.get('safety_score', 0.0)
+                        self._extras["episode"]["tactile_safety_score"] = float(safety_score)
+                        # Add other key metrics as separate numeric values
+                        terrain_difficulty = tactile_metrics.get('terrain_difficulty', 0.0)
+                        self._extras["episode"]["terrain_difficulty"] = float(terrain_difficulty)
+                        adaptation_effectiveness = tactile_metrics.get('adaptation_effectiveness', 0.0)
+                        self._extras["episode"]["adaptation_effectiveness"] = float(adaptation_effectiveness)
+                    else:
+                        self._extras["episode"]["tactile_safety_score"] = 0.0
+                        self._extras["episode"]["terrain_difficulty"] = 0.0
+                        self._extras["episode"]["adaptation_effectiveness"] = 0.0
                 except Exception as e:
                     print(f"Warning: Could not get tactile metrics: {e}")
-                    self._extras["episode"]["tactile_performance"] = {}
+                    self._extras["episode"]["tactile_safety_score"] = 0.0
+                    self._extras["episode"]["terrain_difficulty"] = 0.0
+                    self._extras["episode"]["adaptation_effectiveness"] = 0.0
             
-            # Get HA-teacher status
+            # Get HA-teacher status - ensure it's numeric
             if hasattr(self, 'ha_teacher') and self.ha_teacher is not None:
                 try:
                     ha_active = self.ha_teacher.is_active() if hasattr(self.ha_teacher, 'is_active') else False
-                    self._extras["episode"]["ha_teacher_active"] = ha_active
+                    self._extras["episode"]["ha_teacher_active"] = float(ha_active)  # Convert bool to float
                 except Exception as e:
                     print(f"Warning: Could not get HA-teacher status: {e}")
-                    self._extras["episode"]["ha_teacher_active"] = False
+                    self._extras["episode"]["ha_teacher_active"] = 0.0
 
         # Track training progress for trend analysis
         self._episode_count += 1
