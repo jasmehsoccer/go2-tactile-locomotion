@@ -92,7 +92,8 @@ class AdaptiveGaitGenerator(phase_gait_generator.PhaseGaitGenerator):
             phase_offset = self._config.initial_offset[foot_idx]
             
             # Calculate foot phase - expand true_phase to match foot_phases dimensions
-            print(f"foot_phases shape: {foot_phases.shape}, foot_idx: {foot_idx}"); foot_phases[:, foot_idx] = (self.true_phase.view(-1, 1) + phase_offset) % (2 * np.pi)
+            # print(f"foot_phases shape: {foot_phases.shape}, foot_idx: {foot_idx}")
+        foot_phases[:, foot_idx] = (self.true_phase.view(-1, 1) + phase_offset) % (2 * np.pi)
         
         return foot_phases
     
