@@ -47,10 +47,10 @@ class Go2TactileRewards(Go2Rewards):
         Returns:
             Dictionary of tactile reward components
         """
-        if not hasattr(self.env, '_tactile_sensor') or self.env._tactile_sensor is None:
+        if not hasattr(self._env, '_tactile_sensor') or self._env._tactile_sensor is None:
             return {}
         
-        tactile_sensor = self.env._tactile_sensor
+        tactile_sensor = self._env._tactile_sensor
         
         # Get tactile data
         ground_forces = tactile_sensor.ground_reaction_forces
@@ -95,8 +95,8 @@ class Go2TactileRewards(Go2Rewards):
         reward = torch.zeros(num_envs, device=terrain_classes.device)
         
         # Get gait adjustments from adaptive gait generator
-        if hasattr(self.env, '_gait_generator') and hasattr(self.env._gait_generator, 'get_terrain_aware_gait_state'):
-            gait_state = self.env._gait_generator.get_terrain_aware_gait_state()
+        if hasattr(self._env, '_gait_generator') and hasattr(self._env._gait_generator, 'get_terrain_aware_gait_state'):
+            gait_state = self._env._gait_generator.get_terrain_aware_gait_state()
             
             # Reward for appropriate stride length adaptation
             stride_length = gait_state['stride_length']
@@ -115,8 +115,8 @@ class Go2TactileRewards(Go2Rewards):
                     expected_swing_scale = self._get_expected_swing_scale(terrain_class_idx)
                     
                     # Current gait parameters normalized by defaults
-                    current_stride_scale = stride_length[env_idx, foot_idx] / self.env._gait_generator.default_stride_length
-                    current_swing_scale = swing_height[env_idx, foot_idx] / self.env._gait_generator.default_swing_height
+                                current_stride_scale = stride_length[env_idx, foot_idx] / self._env._gait_generator.default_stride_length
+            current_swing_scale = swing_height[env_idx, foot_idx] / self._env._gait_generator.default_swing_height
                     
                     # Reward for matching expected adaptations
                     stride_match = 1.0 - torch.abs(current_stride_scale - expected_stride_scale)
@@ -163,7 +163,7 @@ class Go2TactileRewards(Go2Rewards):
         reward = torch.zeros(num_envs, device=friction_coeffs.device)
         
         # Get robot velocity for efficiency calculation
-        robot_vel = self.env._robot.base_lin_vel  # [num_envs, 3]
+        robot_vel = self._env._robot.base_lin_vel  # [num_envs, 3]
         velocity_magnitude = torch.norm(robot_vel, dim=1)  # [num_envs]
         
         for env_idx in range(num_envs):
@@ -194,11 +194,11 @@ class Go2TactileRewards(Go2Rewards):
         Returns:
             Gait smoothness reward [num_envs]
         """
-        if not hasattr(self.env, '_gait_generator'):
-            return torch.zeros(self.env._num_envs, device=self.env._device)
+        if not hasattr(self._env, '_gait_generator'):
+            return torch.zeros(self._env._num_envs, device=self._env._device)
         
         # Get gait state changes
-        gait_generator = self.env._gait_generator
+        gait_generator = self._env._gait_generator
         
         # Reward for smooth phase transitions
         phase_velocity = torch.abs(torch.diff(gait_generator.true_phase, dim=0))
@@ -287,6 +287,6 @@ class Go2TactileRewards(Go2Rewards):
             
             for reward_name, reward_value in tactile_rewards.items():
                 if reward_name not in self.episode_sums:
-                    self.episode_sums[reward_name] = torch.zeros(self.env._num_envs, device=self.env._device)
+                    self.episode_sums[reward_name] = torch.zeros(self._env._num_envs, device=self._env._device)
                 
                 self.episode_sums[reward_name][env_ids] += reward_value[env_ids]
