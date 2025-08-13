@@ -181,17 +181,17 @@ class MotorGroup:
         motor_control_mode = motor_control_mode or self._motor_control_mode
         if motor_control_mode == MotorControlMode.POSITION:
             desired_position = command.desired_position
-                    # print(f"DEBUG: desired_position shape: {desired_position.shape}")
-        # print(f"DEBUG: self._kps shape: {self._kps.shape}")
-        # print(f"DEBUG: self._num_motors: {self._num_motors}")
-        
-        kp = self._kps.view(1, -1).expand(self._num_envs, -1)
-        # print(f"DEBUG: kp shape after expand: {kp.shape}")
-        
-        desired_velocity = torch.zeros((self._num_envs, self._num_motors),
-                                       device=self._device)
-        kd = self._kds.view(1, -1).expand(self._num_envs, -1)
-        # print(f"DEBUG: kd shape after expand: {kd.shape}")
+            # print(f"DEBUG: desired_position shape: {desired_position.shape}")
+            # print(f"DEBUG: self._kps shape: {self._kps.shape}")
+            # print(f"DEBUG: self._num_motors: {self._num_motors}")
+            
+            kp = self._kps.view(1, -1).expand(self._num_envs, -1)
+            # print(f"DEBUG: kp shape after expand: {kp.shape}")
+            
+            desired_velocity = torch.zeros((self._num_envs, self._num_motors),
+                                           device=self._device)
+            kd = self._kds.view(1, -1).expand(self._num_envs, -1)
+            # print(f"DEBUG: kd shape after expand: {kd.shape}")
             # desired_torque = torch.zeros((self._num_envs, self._num_motors),
             #                              device=self._device)
         else:  # HYBRID case
