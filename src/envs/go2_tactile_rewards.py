@@ -163,7 +163,7 @@ class Go2TactileRewards(Go2Rewards):
         reward = torch.zeros(num_envs, device=friction_coeffs.device)
         
         # Get robot velocity for efficiency calculation
-        robot_vel = self._env._robot.base_velocity_world_frame()  # [num_envs, 3]
+        robot_vel = self._env._robot.base_velocity_world_frame  # [num_envs, 3]
         velocity_magnitude = torch.norm(robot_vel, dim=1)  # [num_envs]
         
         for env_idx in range(num_envs):
