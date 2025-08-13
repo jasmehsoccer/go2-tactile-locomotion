@@ -214,7 +214,22 @@ class PathPlanner:
 
         """
         if occupancy_map is None:
-            occupancy_map = self._robot.camera_sensor[env_idx].get_bev_map(as_occupancy=True, show_map=False)
+            # Use stored occupancy map if available, otherwise try to get from camera
+            if hasattr(self, '_occupancy_map') and self._occupancy_map is not None:
+                occupancy_map = self._occupancy_map
+            else:
+                occupancy_map = self._robot.camera_sensor[env_idx].get_bev_map(as_occupancy=True, show_map=False)
+                
+        # If still no occupancy map, create a default one
+        if occupancy_map is None:
+            print("Warning: No occupancy map available, creating default traversability map")
+            occupancy_map = np.ones((100, 100), dtype=np.float32)
+            # Add some basic obstacles around the edges for safety
+            occupancy_map[0, :] = 0  # Top edge
+            occupancy_map[-1, :] = 0  # Bottom edge
+            occupancy_map[:, 0] = 0  # Left edge
+            occupancy_map[:, -1] = 0  # Right edge
+            
         _planner = FMMPlanner(occupancy_map, resolution=self._resolution)
         costmap, costmap_for_plot = _planner.set_goal(goal_in_map)
 
