@@ -547,6 +547,74 @@ class TactileSensor:
             recommendations.append("🟢 Excellent performance! Consider more challenging terrain")
         
         return recommendations
+    
+    def _calculate_adaptation_effectiveness(self) -> float:
+        """Calculate how effective gait adaptations are."""
+        if not hasattr(self, '_gait_adjustments'):
+            return 0.0
+        
+        # Calculate how much the gait has adapted from default values
+        stride_variance = torch.var(self._gait_adjustments['stride_scale']).item()
+        swing_variance = torch.var(self._gait_adjustments['swing_height']).item()
+        contact_variance = torch.var(self._gait_adjustments['contact_time']).item()
+        
+        # Higher variance indicates more adaptation
+        adaptation_score = (stride_variance + swing_variance + contact_variance) / 3.0
+        return min(100.0, adaptation_score * 1000)  # Scale to 0-100%
+    
+    def _assess_terrain_difficulty(self) -> float:
+        """Assess overall terrain difficulty based on sensor data."""
+        if not hasattr(self, '_terrain_roughness') or not hasattr(self, '_terrain_slope'):
+            return 0.0
+        
+        # Combine roughness and slope into difficulty score
+        avg_roughness = self._terrain_roughness.mean().item()
+        avg_slope = self._terrain_slope.mean().item()
+        
+        # Normalize and combine (0-100%)
+        roughness_score = min(100.0, avg_roughness * 1000)
+        slope_score = min(100.0, avg_slope * 200)
+        
+        return (roughness_score + slope_score) / 2.0
+    
+    def _calculate_contact_stability(self) -> float:
+        """Calculate contact stability based on foot contact patterns."""
+        if not hasattr(self, '_foot_contacts'):
+            return 0.0
+        
+        # Calculate how stable foot contacts are
+        contact_ratio = self._foot_contacts.float().mean().item()
+        return contact_ratio * 100.0  # Convert to percentage
+    
+    def _assess_tactile_learning(self) -> float:
+        """Assess tactile learning progress."""
+        if not hasattr(self, '_safety_history'):
+            return 0.0
+        
+        if len(self._safety_history) < 5:
+            return 0.0
+        
+        # Calculate improvement in safety over time
+        recent_safety = self._safety_history[-5:]
+        early_safety = self._safety_history[:5]
+        
+        if len(early_safety) >= 5:
+            early_avg = sum(early_safety) / len(early_safety)
+            recent_avg = sum(recent_safety) / len(recent_safety)
+            
+            if early_avg > 0:
+                improvement = ((recent_avg - early_avg) / early_avg) * 100
+                return min(100.0, max(0.0, improvement + 50))  # Scale to 0-100%
+        
+        return 50.0  # Default to middle value
+    
+    def get_safety_warnings(self) -> Dict[str, torch.Tensor]:
+        """Get current safety warnings.
+        
+        Returns:
+            Dictionary of safety warning tensors
+        """
+        return self._safety_warnings.copy()
         
     def get_gait_adjustments(self) -> Dict[str, torch.Tensor]:
         """Get current gait adjustments.

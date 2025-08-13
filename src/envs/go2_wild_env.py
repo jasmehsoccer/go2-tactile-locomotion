@@ -551,19 +551,31 @@ class Go2WildExploreEnv:
             if hasattr(self, '_tactile_sensor') and self._tactile_sensor is not None:
                 tactile_safety_data = self._tactile_sensor.get_safety_warnings()
                 
-                # Update tactile system statistics
-                self.update_system_statistics('tactile', 'sensor_readings')
-                if tactile_safety_data:
-                    total_warnings = sum(warning.sum().item() for warning in tactile_safety_data.values())
-                    self.update_system_statistics('tactile', 'safety_warnings_total', total_warnings, increment=False)
-                
-                # Update terrain classifications and gait adaptations
-                if hasattr(self._tactile_sensor, '_terrain_history'):
-                    self.update_system_statistics('tactile', 'terrain_classifications')
-                if hasattr(self._gait_generator, 'adaptive_stride_length'):
-                    self.update_system_statistics('tactile', 'gait_adaptations')
-                if hasattr(self._robot, 'foot_contacts'):
-                    self.update_system_statistics('tactile', 'contact_events')
+                            # Update tactile system statistics
+            self.update_system_statistics('tactile', 'sensor_readings')
+            if tactile_safety_data:
+                total_warnings = sum(warning.sum().item() for warning in tactile_safety_data.values())
+                self.update_system_statistics('tactile', 'safety_warnings_total', total_warnings, increment=False)
+            
+            # Update terrain classifications and gait adaptations
+            if hasattr(self._tactile_sensor, '_terrain_history'):
+                self.update_system_statistics('tactile', 'terrain_classifications')
+            if hasattr(self._gait_generator, 'adaptive_stride_length'):
+                self.update_system_statistics('tactile', 'gait_adaptations')
+            if hasattr(self._robot, 'foot_contacts'):
+                self.update_system_statistics('tactile', 'contact_events')
+            
+            # Update navigation statistics
+            if hasattr(self, 'goal_distance'):
+                current_distance = self.goal_distance.mean().item()
+                if hasattr(self, '_initial_goal_distance') and self._initial_goal_distance > 0:
+                    progress = max(0, ((self._initial_goal_distance - current_distance) / self._initial_goal_distance) * 100)
+                    self.update_system_statistics('navigation', 'goal_progress', progress, increment=False)
+                    
+                    # Update distance traveled
+                    if hasattr(self, 'last_goal_distance'):
+                        distance_traveled = abs(self.last_goal_distance.mean().item() - current_distance)
+                        self.update_system_statistics('navigation', 'distance_traveled', distance_traveled, increment=False)
             
             self._terminal_stance_ddq, action_mode = self.coordinator.get_terminal_action(
                 hp_action=hp_action,
@@ -597,7 +609,7 @@ class Go2WildExploreEnv:
                     generated_acc=self._terminal_stance_ddq[hp_indices]
                 )
                 self._student_activation_times[hp_indices] += 1
-                self.robot.set_robot_base_color(color=(0, 0, 1.), env_ids=hp_indices)  # Display Blue
+                self._robot.set_robot_base_color(color=(0, 0, 1.), env_ids=hp_indices)  # Display Blue
                 nominal_actions[hp_indices] = drl_action  # Nominal actions for HP-student
 
             # HA-Teacher in Control
@@ -610,7 +622,7 @@ class Go2WildExploreEnv:
                     gravity_frame=True
                 )
                 self._teacher_activation_times[ha_indices] += 1
-                self.robot.set_robot_base_color(color=(1., 0, 0), env_ids=ha_indices)  # Display Red
+                self._robot.set_robot_base_color(color=(1., 0, 0), env_ids=ha_indices)  # Display Red
                 # Nominal actions for HP-student
                 nominal_actions[ha_indices] = (ha_action[ha_indices] - phy_action_res[ha_indices]) / weights
 
@@ -683,6 +695,17 @@ class Go2WildExploreEnv:
             # Dones or not
             is_done, is_fail = self._is_done()
             dones = torch.logical_or(dones, is_done)
+            
+            # Update navigation statistics for falls and collisions
+            if torch.any(is_fail):
+                failed_envs = torch.where(is_fail)[0]
+                for env_id in failed_envs:
+                    # Check if it's a fall (base height too low)
+                    if self._robot.base_position_world[env_id, 2] < 0.1:
+                        self.update_system_statistics('navigation', 'fall_events')
+                    # Check if it's a collision (body contact)
+                    if hasattr(self._robot, 'has_body_contact') and self._robot.has_body_contact[env_id]:
+                        self.update_system_statistics('navigation', 'collision_events')
 
             # Get Total reward
             rewards = self._go2_reward.compute_reward(err_prev, err_next, is_fail, delta_action)
@@ -714,6 +737,13 @@ class Go2WildExploreEnv:
             # is_terminal = torch.logical_or(finished_cycle, dones)
             # if is_terminal.any():
             #     print(f"terminal_reward is: {self.get_terminal_reward(is_terminal, dones)}")
+            
+            # Track successful episodes (episodes that complete without failure)
+            if torch.any(dones):
+                completed_envs = torch.where(dones)[0]
+                for env_id in completed_envs:
+                    if not is_fail[env_id]:  # Episode completed successfully
+                        self.update_system_statistics('navigation', 'successful_episodes')
 
             if not self._use_real_robot:
                 self.reset_idx(dones.nonzero(as_tuple=False).flatten())
@@ -780,7 +810,7 @@ class Go2WildExploreEnv:
 
         # Add performance metrics for console output
         if hasattr(self, '_go2_reward') and hasattr(self._go2_reward, 'episode_sums'):
-            self._extras["episode"]["base_height"] = self._robot.base_position[:, 2].mean().item()
+            self._extras["episode"]["base_height"] = self._robot.base_position_world[:, 2].mean().item()
             self._extras["episode"]["forward_speed"] = self._robot.base_velocity_body_frame[:, 0].mean().item()
             
             # Get orientation tracking error
@@ -790,13 +820,21 @@ class Go2WildExploreEnv:
             
             # Get tactile performance metrics
             if hasattr(self, '_tactile_sensor') and self._tactile_sensor is not None:
-                tactile_metrics = self._tactile_sensor.get_performance_metrics()
-                self._extras["episode"]["tactile_performance"] = tactile_metrics
+                try:
+                    tactile_metrics = self._tactile_sensor.get_performance_metrics()
+                    self._extras["episode"]["tactile_performance"] = tactile_metrics
+                except Exception as e:
+                    print(f"Warning: Could not get tactile metrics: {e}")
+                    self._extras["episode"]["tactile_performance"] = {}
             
             # Get HA-teacher status
             if hasattr(self, 'ha_teacher') and self.ha_teacher is not None:
-                ha_active = self.ha_teacher.is_active() if hasattr(self.ha_teacher, 'is_active') else False
-                self._extras["episode"]["ha_teacher_active"] = ha_active
+                try:
+                    ha_active = self.ha_teacher.is_active() if hasattr(self.ha_teacher, 'is_active') else False
+                    self._extras["episode"]["ha_teacher_active"] = ha_active
+                except Exception as e:
+                    print(f"Warning: Could not get HA-teacher status: {e}")
+                    self._extras["episode"]["ha_teacher_active"] = False
 
         # Track training progress for trend analysis
         self._episode_count += 1
@@ -811,24 +849,30 @@ class Go2WildExploreEnv:
 
     def update_system_statistics(self, system_type, metric, value=None, increment=True):
         """Update system statistics for tracking performance."""
-        if system_type not in self._system_statistics:
-            return
-        
-        if increment and isinstance(self._system_statistics[system_type][metric], (int, float)):
-            if isinstance(self._system_statistics[system_type][metric], int):
-                self._system_statistics[system_type][metric] += 1
-            else:
-                self._system_statistics[system_type][metric] += value if value else 1
-        elif value is not None:
-            self._system_statistics[system_type][metric] = value
-        
-        # Special handling for lists (like processing times)
-        if isinstance(self._system_statistics[system_type][metric], list):
-            if value is not None:
-                self._system_statistics[system_type][metric].append(value)
-                # Keep only last 100 entries to avoid memory issues
-                if len(self._system_statistics[system_type][metric]) > 100:
-                    self._system_statistics[system_type][metric] = self._system_statistics[system_type][metric][-100:]
+        try:
+            if system_type not in self._system_statistics:
+                return
+            
+            if metric not in self._system_statistics[system_type]:
+                return
+            
+            if increment and isinstance(self._system_statistics[system_type][metric], (int, float)):
+                if isinstance(self._system_statistics[system_type][metric], int):
+                    self._system_statistics[system_type][metric] += 1
+                else:
+                    self._system_statistics[system_type][metric] += value if value else 1
+            elif value is not None:
+                self._system_statistics[system_type][metric] = value
+            
+            # Special handling for lists (like processing times)
+            if isinstance(self._system_statistics[system_type][metric], list):
+                if value is not None:
+                    self._system_statistics[system_type][metric].append(value)
+                    # Keep only last 100 entries to avoid memory issues
+                    if len(self._system_statistics[system_type][metric]) > 100:
+                        self._system_statistics[system_type][metric] = self._system_statistics[system_type][metric][-100:]
+        except Exception as e:
+            print(f"Warning: Error updating system statistics: {e}")
 
     def print_system_statistics_summary(self, iteration):
         """Print comprehensive system statistics summary."""
@@ -1043,227 +1087,249 @@ class Go2WildExploreEnv:
 
     def _analyze_and_report_performance(self, episode_info, iteration):
         """Analyze performance and provide clear feedback on how well the robot is doing."""
-        print(f"\n🔍 PERFORMANCE ANALYSIS:")
-        print("-" * 50)
-        
-        # Initialize performance scores
-        scores = {}
-        issues = []
-        recommendations = []
-        
-        # 1. Base Height Analysis
-        base_height = episode_info.get('base_height', None)
-        if isinstance(base_height, (int, float)):
-            if 0.15 <= base_height <= 0.35:  # Good height range
-                scores['base_height'] = "🟢 EXCELLENT"
-                print(f"📈 Base Height: {base_height:.3f}m - {scores['base_height']}")
-            elif 0.1 <= base_height < 0.15 or 0.35 < base_height <= 0.4:
-                scores['base_height'] = "🟡 GOOD"
-                print(f"📈 Base Height: {base_height:.3f}m - {scores['base_height']}")
-            else:
-                scores['base_height'] = "🔴 POOR"
-                issues.append("Base height is outside safe range")
-                if base_height < 0.1:
-                    recommendations.append("Robot is too low - check for falls or terrain issues")
-                else:
-                    recommendations.append("Robot is too high - check for unstable terrain or control issues")
-                print(f"📈 Base Height: {base_height:.3f}m - {scores['base_height']}")
-        
-        # 2. Forward Speed Analysis
-        forward_speed = episode_info.get('forward_speed', None)
-        if isinstance(forward_speed, (int, float)):
-            if forward_speed > 0.5:  # Good forward progress
-                scores['forward_speed'] = "🟢 EXCELLENT"
-                print(f"🏃 Forward Speed: {forward_speed:.3f}m/s - {scores['forward_speed']}")
-            elif forward_speed > 0.1:
-                scores['forward_speed'] = "🟡 GOOD"
-                print(f"🏃 Forward Speed: {forward_speed:.3f}m/s - {scores['forward_speed']}")
-            else:
-                scores['forward_speed'] = "🔴 POOR"
-                issues.append("Robot is not making forward progress")
-                recommendations.append("Check if robot is stuck, falling, or has navigation issues")
-                print(f"🏃 Forward Speed: {forward_speed:.3f}m/s - {scores['forward_speed']}")
-        
-        # 3. Orientation Tracking Analysis
-        orientation_tracking = episode_info.get('orientation_tracking', None)
-        if isinstance(orientation_tracking, (int, float)):
-            if orientation_tracking < 0.1:  # Good orientation control
-                scores['orientation_tracking'] = "🟢 EXCELLENT"
-                print(f"🔄 Orientation Error: {orientation_tracking:.3f} - {scores['orientation_tracking']}")
-            elif orientation_tracking < 0.3:
-                scores['orientation_tracking'] = "🟡 GOOD"
-                print(f"🔄 Orientation Error: {orientation_tracking:.3f} - {scores['orientation_tracking']}")
-            else:
-                scores['orientation_tracking'] = "🔴 POOR"
-                issues.append("High orientation tracking error")
-                recommendations.append("Robot is unstable - check gait parameters or terrain difficulty")
-                print(f"🔄 Orientation Error: {orientation_tracking:.3f} - {scores['orientation_tracking']}")
-        
-        # 4. Tactile Performance Analysis
-        tactile_performance = episode_info.get('tactile_performance', {})
-        if tactile_performance:
-            print(f"\n👆 TACTILE PERFORMANCE ANALYSIS:")
+        try:
+            print(f"\n🔍 PERFORMANCE ANALYSIS:")
+            print("-" * 50)
             
-            # Get comprehensive tactile summary
-            if hasattr(self, '_tactile_sensor') and self._tactile_sensor is not None:
-                tactile_summary = self._tactile_sensor.get_tactile_performance_summary()
-                tactile_recommendations = self._tactile_sensor.get_tactile_recommendations()
-                
-                # Display tactile performance summary
-                for category, description in tactile_summary.items():
-                    print(f"   {category.title()}: {description}")
-                
-                # Display detailed metrics
-                print(f"\n   📊 DETAILED TACTILE METRICS:")
-                for metric, value in tactile_performance.items():
-                    if isinstance(value, (int, float)):
-                        if 'score' in metric.lower() or 'confidence' in metric.lower():
-                            print(f"      • {metric}: {value:.1f}%")
-                        elif 'trend' in metric.lower():
-                            trend_icon = "📈" if value > 0 else "📉" if value < 0 else "➡️"
-                            print(f"      • {metric}: {trend_icon} {value:+.1f}%")
-                        else:
-                            print(f"      • {metric}: {value:.3f}")
+            # Initialize performance scores
+            scores = {}
+            issues = []
+            recommendations = []
+            
+            # 1. Base Height Analysis
+            base_height = episode_info.get('base_height', None)
+            if isinstance(base_height, (int, float)):
+                if 0.15 <= base_height <= 0.35:  # Good height range
+                    scores['base_height'] = "🟢 EXCELLENT"
+                    print(f"📈 Base Height: {base_height:.3f}m - {scores['base_height']}")
+                elif 0.1 <= base_height < 0.15 or 0.35 < base_height <= 0.4:
+                    scores['base_height'] = "🟡 GOOD"
+                    print(f"📈 Base Height: {base_height:.3f}m - {scores['base_height']}")
+                else:
+                    scores['base_height'] = "🔴 POOR"
+                    issues.append("Base height is outside safe range")
+                    if base_height < 0.1:
+                        recommendations.append("Robot is too low - check for falls or terrain issues")
                     else:
-                        print(f"      • {metric}: {value}")
+                        recommendations.append("Robot is too high - check for unstable terrain or control issues")
+                    print(f"📈 Base Height: {base_height:.3f}m - {scores['base_height']}")
+            
+            # 2. Forward Speed Analysis
+            forward_speed = episode_info.get('forward_speed', None)
+            if isinstance(forward_speed, (int, float)):
+                if forward_speed > 0.5:  # Good forward progress
+                    scores['forward_speed'] = "🟢 EXCELLENT"
+                    print(f"🏃 Forward Speed: {forward_speed:.3f}m/s - {scores['forward_speed']}")
+                elif forward_speed > 0.1:
+                    scores['forward_speed'] = "🟡 GOOD"
+                    print(f"🏃 Forward Speed: {forward_speed:.3f}m/s - {scores['forward_speed']}")
+                else:
+                    scores['forward_speed'] = "🔴 POOR"
+                    issues.append("Robot is not making forward progress")
+                    recommendations.append("Check if robot is stuck, falling, or has navigation issues")
+                    print(f"🏃 Forward Speed: {forward_speed:.3f}m/s - {scores['forward_speed']}")
+            
+            # 3. Orientation Tracking Analysis
+            orientation_tracking = episode_info.get('orientation_tracking', None)
+            if isinstance(orientation_tracking, (int, float)):
+                if orientation_tracking < 0.1:  # Good orientation control
+                    scores['orientation_tracking'] = "🟢 EXCELLENT"
+                    print(f"🔄 Orientation Error: {orientation_tracking:.3f} - {scores['orientation_tracking']}")
+                elif orientation_tracking < 0.3:
+                    scores['orientation_tracking'] = "🟡 GOOD"
+                    print(f"🔄 Orientation Error: {orientation_tracking:.3f} - {scores['orientation_tracking']}")
+                else:
+                    scores['orientation_tracking'] = "🔴 POOR"
+                    issues.append("High orientation tracking error")
+                    recommendations.append("Robot is unstable - check gait parameters or terrain difficulty")
+                    print(f"🔄 Orientation Error: {orientation_tracking:.3f} - {scores['orientation_tracking']}")
+            
+            # 4. Tactile Performance Analysis
+            tactile_performance = episode_info.get('tactile_performance', {})
+            if tactile_performance:
+                print(f"\n👆 TACTILE PERFORMANCE ANALYSIS:")
                 
-                # Display recommendations
-                if tactile_recommendations:
-                    print(f"\n   💡 TACTILE IMPROVEMENT RECOMMENDATIONS:")
-                    for rec in tactile_recommendations:
-                        print(f"      {rec}")
-            else:
-                # Fallback to basic metrics if tactile sensor not available
-                for metric, value in tactile_performance.items():
-                    if isinstance(value, (int, float)):
-                        if 'score' in metric.lower():
-                            if value >= 90:
-                                status = "🟢 EXCELLENT"
-                            elif value >= 70:
-                                status = "🟡 GOOD"
+                # Get comprehensive tactile summary
+                if hasattr(self, '_tactile_sensor') and self._tactile_sensor is not None:
+                    try:
+                        tactile_summary = self._tactile_sensor.get_tactile_performance_summary()
+                        tactile_recommendations = self._tactile_sensor.get_tactile_recommendations()
+                        
+                        # Display tactile performance summary
+                        for category, description in tactile_summary.items():
+                            print(f"   {category.title()}: {description}")
+                        
+                        # Display detailed metrics
+                        print(f"\n   📊 DETAILED TACTILE METRICS:")
+                        for metric, value in tactile_performance.items():
+                            if isinstance(value, (int, float)):
+                                if 'score' in metric.lower() or 'confidence' in metric.lower():
+                                    print(f"      • {metric}: {value:.1f}%")
+                                elif 'trend' in metric.lower():
+                                    trend_icon = "📈" if value > 0 else "📉" if value < 0 else "➡️"
+                                    print(f"      • {metric}: {trend_icon} {value:+.1f}%")
+                                else:
+                                    print(f"      • {metric}: {value:.3f}")
                             else:
-                                status = "🔴 POOR"
-                            print(f"   • {metric}: {value:.1f}% - {status}")
+                                print(f"      • {metric}: {value}")
+                        
+                        # Display recommendations
+                        if tactile_recommendations:
+                            print(f"\n   💡 TACTILE IMPROVEMENT RECOMMENDATIONS:")
+                            for rec in tactile_recommendations:
+                                print(f"      {rec}")
+                    except Exception as e:
+                        print(f"   ⚠️ Could not get tactile summary: {e}")
+                        # Fallback to basic metrics
+                        for metric, value in tactile_performance.items():
+                            if isinstance(value, (int, float)):
+                                if 'score' in metric.lower():
+                                    if value >= 90:
+                                        status = "🟢 EXCELLENT"
+                                    elif value >= 70:
+                                        status = "🟡 GOOD"
+                                    else:
+                                        status = "🔴 POOR"
+                                    print(f"   • {metric}: {value:.1f}% - {status}")
+                                else:
+                                    print(f"   • {metric}: {value:.3f}")
+                            else:
+                                print(f"   • {metric}: {value}")
+                else:
+                    # Fallback to basic metrics if tactile sensor not available
+                    for metric, value in tactile_performance.items():
+                        if isinstance(value, (int, float)):
+                            if 'score' in metric.lower():
+                                if value >= 90:
+                                    status = "🟢 EXCELLENT"
+                                elif value >= 70:
+                                    status = "🟡 GOOD"
+                                else:
+                                    status = "🔴 POOR"
+                                print(f"   • {metric}: {value:.1f}% - {status}")
+                            else:
+                                print(f"   • {metric}: {value:.3f}")
                         else:
-                            print(f"   • {metric}: {value:.3f}")
+                            print(f"   • {metric}: {value}")
+                
+                # Safety Score
+                safety_score = tactile_performance.get('safety_score', None)
+                if safety_score is not None:
+                    if safety_score >= 90:
+                        scores['safety'] = "🟢 EXCELLENT"
+                        print(f"   🛡️ Safety Score: {safety_score:.1f}% - {scores['safety']}")
+                    elif safety_score >= 70:
+                        scores['safety'] = "🟡 GOOD"
+                        print(f"   🛡️ Safety Score: {safety_score:.1f}% - {scores['safety']}")
                     else:
-                        print(f"   • {metric}: {value}")
+                        scores['safety'] = "🔴 POOR"
+                        issues.append("Low safety score - many safety warnings")
+                        recommendations.append("Reduce terrain difficulty or improve safety parameters")
+                        print(f"   🛡️ Safety Score: {safety_score:.1f}% - {scores['safety']}")
+                
+                # Terrain Stability
+                terrain_stability = tactile_performance.get('terrain_stability', None)
+                if terrain_stability is not None:
+                    if terrain_stability < 0.05:
+                        scores['terrain_stability'] = "🟢 EXCELLENT"
+                        print(f"   🌍 Terrain Stability: {terrain_stability:.3f} - {scores['terrain_stability']}")
+                    elif terrain_stability < 0.15:
+                        scores['terrain_stability'] = "🟡 GOOD"
+                        print(f"   🌍 Terrain Stability: {terrain_stability:.3f} - {scores['terrain_stability']}")
+                    else:
+                        scores['terrain_stability'] = "🔴 POOR"
+                        issues.append("Unstable terrain classification")
+                        recommendations.append("Terrain is too challenging - consider simpler terrain")
+                        print(f"   🌍 Terrain Stability: {terrain_stability:.3f} - {scores['terrain_stability']}")
+                
+                # New tactile metrics
+                terrain_difficulty = tactile_performance.get('terrain_difficulty', None)
+                if terrain_difficulty is not None:
+                    if terrain_difficulty < 30:
+                        print(f"   🏔️ Terrain Difficulty: {terrain_difficulty:.1f}% - 🟢 EASY")
+                    elif terrain_difficulty < 60:
+                        print(f"   🏔️ Terrain Difficulty: {terrain_difficulty:.1f}% - 🟡 MODERATE")
+                    else:
+                        print(f"   🏔️ Terrain Difficulty: {terrain_difficulty:.1f}% - 🔴 CHALLENGING")
+                
+                adaptation_effectiveness = tactile_performance.get('adaptation_effectiveness', None)
+                if adaptation_effectiveness is not None:
+                    if adaptation_effectiveness >= 70:
+                        print(f"   🔄 Adaptation Effectiveness: {adaptation_effectiveness:.1f}% - 🟢 EXCELLENT")
+                    elif adaptation_effectiveness >= 40:
+                        print(f"   🔄 Adaptation Effectiveness: {adaptation_effectiveness:.1f}% - 🟡 GOOD")
+                    else:
+                        print(f"   🔄 Adaptation Effectiveness: {adaptation_effectiveness:.1f}% - 🔴 POOR")
+                
+                tactile_learning = tactile_performance.get('tactile_learning_progress', None)
+                if tactile_learning is not None:
+                    if tactile_learning >= 75:
+                        print(f"   🧠 Tactile Learning: {tactile_learning:.1f}% - 🟢 EXCELLENT")
+                    elif tactile_learning >= 50:
+                        print(f"   🧠 Tactile Learning: {tactile_learning:.1f}% - 🟡 GOOD")
+                    else:
+                        print(f"   🧠 Tactile Learning: {tactile_learning:.1f}% - 🔴 POOR")
             
-            # Safety Score
-            safety_score = tactile_performance.get('safety_score', None)
-            if safety_score is not None:
-                if safety_score >= 90:
-                    scores['safety'] = "🟢 EXCELLENT"
-                    print(f"   🛡️ Safety Score: {safety_score:.1f}% - {scores['safety']}")
-                elif safety_score >= 70:
-                    scores['safety'] = "🟡 GOOD"
-                    print(f"   🛡️ Safety Score: {safety_score:.1f}% - {scores['safety']}")
-                else:
-                    scores['safety'] = "🔴 POOR"
-                    issues.append("Low safety score - many safety warnings")
-                    recommendations.append("Reduce terrain difficulty or improve safety parameters")
-                    print(f"   🛡️ Safety Score: {safety_score:.1f}% - {scores['safety']}")
-            
-            # Terrain Stability
-            terrain_stability = tactile_performance.get('terrain_stability', None)
-            if terrain_stability is not None:
-                if terrain_stability < 0.05:
-                    scores['terrain_stability'] = "🟢 EXCELLENT"
-                    print(f"   🌍 Terrain Stability: {terrain_stability:.3f} - {scores['terrain_stability']}")
-                elif terrain_stability < 0.15:
-                    scores['terrain_stability'] = "🟡 GOOD"
-                    print(f"   🌍 Terrain Stability: {terrain_stability:.3f} - {scores['terrain_stability']}")
-                else:
-                    scores['terrain_stability'] = "🔴 POOR"
-                    issues.append("Unstable terrain classification")
-                    recommendations.append("Terrain is too challenging - consider simpler terrain")
-                    print(f"   🌍 Terrain Stability: {terrain_stability:.3f} - {scores['terrain_stability']}")
-            
-            # New tactile metrics
-            terrain_difficulty = tactile_performance.get('terrain_difficulty', None)
-            if terrain_difficulty is not None:
-                if terrain_difficulty < 30:
-                    print(f"   🏔️ Terrain Difficulty: {terrain_difficulty:.1f}% - 🟢 EASY")
-                elif terrain_difficulty < 60:
-                    print(f"   🏔️ Terrain Difficulty: {terrain_difficulty:.1f}% - 🟡 MODERATE")
-                else:
-                    print(f"   🏔️ Terrain Difficulty: {terrain_difficulty:.1f}% - 🔴 CHALLENGING")
-            
-            adaptation_effectiveness = tactile_performance.get('adaptation_effectiveness', None)
-            if adaptation_effectiveness is not None:
-                if adaptation_effectiveness >= 70:
-                    print(f"   🔄 Adaptation Effectiveness: {adaptation_effectiveness:.1f}% - 🟢 EXCELLENT")
-                elif adaptation_effectiveness >= 40:
-                    print(f"   🔄 Adaptation Effectiveness: {adaptation_effectiveness:.1f}% - 🟡 GOOD")
-                else:
-                    print(f"   🔄 Adaptation Effectiveness: {adaptation_effectiveness:.1f}% - 🔴 POOR")
-            
-            tactile_learning = tactile_performance.get('tactile_learning_progress', None)
-            if tactile_learning is not None:
-                if tactile_learning >= 75:
-                    print(f"   🧠 Tactile Learning: {tactile_learning:.1f}% - 🟢 EXCELLENT")
-                elif tactile_learning >= 50:
-                    print(f"   🧠 Tactile Learning: {tactile_learning:.1f}% - 🟡 GOOD")
-                else:
-                    print(f"   🧠 Tactile Learning: {tactile_learning:.1f}% - 🔴 POOR")
-        
-        # 5. HA-Teacher Analysis
-        ha_teacher_active = episode_info.get('ha_teacher_active', False)
-        if ha_teacher_active:
-            print(f"👨‍🏫 HA-Teacher: 🟢 ACTIVE - {self._analyze_ha_teacher_usage()}")
-        else:
-            print(f"👨‍🏫 HA-Teacher: 🔴 INACTIVE - Robot is performing safely without intervention")
-        
-        # 6. Overall Performance Assessment
-        print(f"\n📊 OVERALL PERFORMANCE ASSESSMENT:")
-        print("-" * 40)
-        
-        # Count scores
-        excellent_count = sum(1 for score in scores.values() if "EXCELLENT" in score)
-        good_count = sum(1 for score in scores.values() if "GOOD" in score)
-        poor_count = sum(1 for score in scores.values() if "POOR" in score)
-        total_metrics = len(scores)
-        
-        if excellent_count >= total_metrics * 0.7:
-            overall = "🟢 EXCELLENT"
-            print(f"🎯 Overall Performance: {overall}")
-            print("   🎉 Robot is performing exceptionally well!")
-            print("   💡 Consider increasing terrain difficulty or training speed")
-        elif good_count >= total_metrics * 0.5:
-            overall = "🟡 GOOD"
-            print(f"🎯 Overall Performance: {overall}")
-            print("   👍 Robot is performing well with room for improvement")
-            print("   💡 Continue training - performance should improve")
-        else:
-            overall = "🔴 POOR"
-            print(f"🎯 Overall Performance: {overall}")
-            print("   ⚠️ Robot is struggling - intervention may be needed")
-        
-        # 7. Issues and Recommendations
-        if issues:
-            print(f"\n⚠️ IDENTIFIED ISSUES:")
-            for i, issue in enumerate(issues, 1):
-                print(f"   {i}. {issue}")
-        
-        if recommendations:
-            print(f"\n💡 RECOMMENDATIONS:")
-            for i, rec in enumerate(recommendations, 1):
-                print(f"   {i}. {rec}")
-        
-        # 8. Training Progress Assessment
-        if iteration > 10:
-            print(f"\n📈 TRAINING PROGRESS ASSESSMENT:")
-            if overall == "🟢 EXCELLENT":
-                print("   🚀 Training is progressing excellently!")
-                print("   🎯 Consider more challenging scenarios")
-            elif overall == "🟡 GOOD":
-                print("   📚 Training is progressing well")
-                print("   🔄 Continue current approach")
+            # 5. HA-Teacher Analysis
+            ha_teacher_active = episode_info.get('ha_teacher_active', False)
+            if ha_teacher_active:
+                print(f"👨‍🏫 HA-Teacher: 🟢 ACTIVE - {self._analyze_ha_teacher_usage()}")
             else:
-                print("   🚨 Training may need adjustment")
-                print("   🔧 Consider reducing learning rate or terrain difficulty")
-        
-        print("-" * 50)
+                print(f"👨‍🏫 HA-Teacher: 🔴 INACTIVE - Robot is performing safely without intervention")
+            
+            # 6. Overall Performance Assessment
+            print(f"\n📊 OVERALL PERFORMANCE ASSESSMENT:")
+            print("-" * 40)
+            
+            # Count scores
+            excellent_count = sum(1 for score in scores.values() if "EXCELLENT" in score)
+            good_count = sum(1 for score in scores.values() if "GOOD" in score)
+            poor_count = sum(1 for score in scores.values() if "POOR" in score)
+            total_metrics = len(scores)
+            
+            if excellent_count >= total_metrics * 0.7:
+                overall = "🟢 EXCELLENT"
+                print(f"🎯 Overall Performance: {overall}")
+                print("   🎉 Robot is performing exceptionally well!")
+                print("   💡 Consider increasing terrain difficulty or training speed")
+            elif good_count >= total_metrics * 0.5:
+                overall = "🟡 GOOD"
+                print(f"🎯 Overall Performance: {overall}")
+                print("   👍 Robot is performing well with room for improvement")
+                print("   💡 Continue training - performance should improve")
+            else:
+                overall = "🔴 POOR"
+                print(f"🎯 Overall Performance: {overall}")
+                print("   ⚠️ Robot is struggling - intervention may be needed")
+            
+            # 7. Issues and Recommendations
+            if issues:
+                print(f"\n⚠️ IDENTIFIED ISSUES:")
+                for i, issue in enumerate(issues, 1):
+                    print(f"   {i}. {issue}")
+            
+            if recommendations:
+                print(f"\n💡 RECOMMENDATIONS:")
+                for i, rec in enumerate(recommendations, 1):
+                    print(f"   {i}. {rec}")
+            
+            # 8. Training Progress Assessment
+            if iteration > 10:
+                print(f"\n📈 TRAINING PROGRESS ASSESSMENT:")
+                if overall == "🟢 EXCELLENT":
+                    print("   🚀 Training is progressing excellently!")
+                    print("   🎯 Consider more challenging scenarios")
+                elif overall == "🟡 GOOD":
+                    print("   📚 Training is progressing well")
+                    print("   🔄 Continue current approach")
+                else:
+                    print("   🚨 Training may need adjustment")
+                    print("   🔧 Consider reducing learning rate or terrain difficulty")
+            
+            print("-" * 50)
+        except Exception as e:
+            print(f"Warning: Error in performance analysis: {e}")
+            print("Performance analysis could not be completed")
 
     def _analyze_ha_teacher_usage(self):
         """Analyze HA-teacher usage patterns."""
@@ -1506,7 +1572,7 @@ class Go2WildExploreEnv:
         is_fail = torch.logical_or(
             # self._robot.projected_gravity[:, 2] < gravity_threshold,
             torch.full((self._num_envs,), False, dtype=torch.bool, device=self._device),
-            self._robot.base_position[:, 2] < self._config.get('terminate_on_height', 0.12))
+            self._robot.base_position_world[:, 2] < self._config.get('terminate_on_height', 0.12))
         return is_fail
 
     def _is_done(self):

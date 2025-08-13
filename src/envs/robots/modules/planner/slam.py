@@ -1,5 +1,33 @@
-from .mock import rospy
-from .mock.nav_msgs import MockOccupancyGrid as OccupancyGrid, MockOdometry as Odometry
+# ROS imports commented out for runpod compatibility
+# from .mock import rospy
+# from .mock.nav_msgs import MockOccupancyGrid as OccupancyGrid, MockOdometry as Odometry
+
+# Simple placeholder classes for now
+class OccupancyGrid:
+    def __init__(self):
+        self.data = []
+        self.info = type('obj', (object,), {
+            'origin': type('obj', (object,), {
+                'position': type('obj', (object,), {'x': 0, 'y': 0, 'z': 0})()
+            })(),
+            'width': 100,
+            'height': 100
+        })()
+
+class Odometry:
+    def __init__(self):
+        self.pose = type('obj', (object,), {
+            'pose': type('obj', (object,), {
+                'position': type('obj', (object,), {'x': 0, 'y': 0, 'z': 0})(),
+                'orientation': type('obj', (object,), {'x': 0, 'y': 0, 'z': 0, 'w': 1})()
+            })()
+        })()
+        self.twist = type('obj', (object,), {
+            'twist': type('obj', (object,), {
+                'linear': type('obj', (object,), {'x': 0, 'y': 0, 'z': 0})(),
+                'angular': type('obj', (object,), {'x': 0, 'y': 0, 'z': 0})()
+            })()
+        })()
 from collections import deque
 from math import ceil, floor
 import numpy as np
