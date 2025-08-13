@@ -153,7 +153,11 @@ class Go2WildExploreEnv:
             use_penetrating_contact=self._config.get('use_penetrating_contact', False)
         )
 
-        # Create simulation with recording capabilities
+        # Create simulation - disable recording in headless mode to avoid GPU issues
+        if self._enable_recording and not show_gui:
+            print("⚠️  Recording disabled in headless mode to avoid GPU memory issues")
+            self._enable_recording = False
+            
         if self._enable_recording:
             self._gym, self._sim, self._viewer = create_sim_with_recording(
                 self._sim_conf, 
