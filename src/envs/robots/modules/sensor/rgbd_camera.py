@@ -344,8 +344,17 @@ class RGBDCamera:
         # View Matrix
         view_mat = self._gym.get_camera_view_matrix(self._sim, self._env_handle, self._camera_handle)
 
+        # Check if view matrix is valid and invertible
+        if view_mat is None or np.linalg.det(view_mat) == 0:
+            print("Warning: Camera view matrix is singular or invalid, using default origin")
+            return [0.0, 0.0, 0.0], False
+
         # Inverse of View Matrix
-        view_mat_inv = np.linalg.inv(np.matrix(view_mat))
+        try:
+            view_mat_inv = np.linalg.inv(np.matrix(view_mat))
+        except np.linalg.LinAlgError:
+            print("Warning: Could not invert camera view matrix, using default origin")
+            return [0.0, 0.0, 0.0], False
 
         # Camera Projection Matrix
         proj_mat = self._gym.get_camera_proj_matrix(self._sim, self._env_handle, self._camera_handle)
@@ -401,8 +410,17 @@ class RGBDCamera:
             # View Matrix
             view_mat = self._gym.get_camera_view_matrix(self._sim, self._env_handle, self._camera_handle)
 
+            # Check if view matrix is valid and invertible
+            if view_mat is None or np.linalg.det(view_mat) == 0:
+                print("Warning: Camera view matrix is singular or invalid in get_pcd_data")
+                return None
+
             # Inverse of View Matrix
-            view_mat_inv = np.linalg.inv(np.matrix(view_mat))
+            try:
+                view_mat_inv = np.linalg.inv(np.matrix(view_mat))
+            except np.linalg.LinAlgError:
+                print("Warning: Could not invert camera view matrix in get_pcd_data")
+                return None
 
             # Camera Projection Matrix
             proj_mat = self._gym.get_camera_proj_matrix(self._sim, self._env_handle, self._camera_handle)
