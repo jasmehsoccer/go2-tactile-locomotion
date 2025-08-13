@@ -16,7 +16,7 @@ from src.envs.robots.modules.controller import raibert_swing_leg_controller, qp_
 from src.envs.robots.modules.gait_generator import phase_gait_generator
 from src.envs.robots.modules.gait_generator import adaptive_gait_generator
 from src.envs.robots.modules.sensor.tactile_sensor import TactileSensor
-from src.envs.robots import go2_robot, go2
+from src.envs.robots import go2
 from src.envs.robots.modules.planner.path_planner import PathPlanner
 from src.envs.robots.motors import MotorControlMode, concatenate_motor_actions
 from src.envs.terrains.wild_terrain_env import WildTerrainEnv
