@@ -63,9 +63,23 @@ class PathPlanner:
 
     def init_map(self):
         map_goal = self.world_to_map_frame(pose_in_world=self._goal)
+        
+        # Try to get BEV map from camera sensor
         self._occupancy_map = self._robot.camera_sensor[0].get_bev_map(as_occupancy=True,
                                                                        show_map=False,
                                                                        save_map=False)
+        
+        # If camera data is not available (e.g., in headless mode), create a default map
+        if self._occupancy_map is None:
+            print("Warning: Camera BEV map not available, creating default traversability map")
+            # Create a simple default map: 100x100 grid with all free space
+            self._occupancy_map = np.ones((100, 100), dtype=np.float32)
+            # Add some basic obstacles around the edges for safety
+            self._occupancy_map[0, :] = 0  # Top edge
+            self._occupancy_map[-1, :] = 0  # Bottom edge
+            self._occupancy_map[:, 0] = 0  # Left edge
+            self._occupancy_map[:, -1] = 0  # Right edge
+        
         self._costmap, self._costmap_for_plot = self.get_costmap(goal_in_map=map_goal,
                                                                  show_map=False,
                                                                  save_map=False)
