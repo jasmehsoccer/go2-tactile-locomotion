@@ -13,9 +13,12 @@ def get_env_config():
 
     config = ConfigDict()
 
-    # Observation: [dis2goal, yaw_deviation, height, roll, pitch, yaw, vx, vy, vz, wx, wy, wz]
-    config.observation_lb = np.array([0., 0., 0., -3.14, -3.14, -3.14, -1., -1., -1., -3.14, -3.14, -3.14])
-    config.observation_ub = np.array([10., 3.14, 0.6, 3.14, 3.14, 3.14, 1., 1., 1., 3.14, 3.14, 3.14])
+    # Observation: [dis2goal, yaw_deviation, robot_state(6), tactile_state(28)]
+    # Robot state: height, roll, pitch, yaw, vx, vy, vz, wx, wy, wz (10 dims, but tracking_error[:, 2:] gives 6)
+    # Tactile state: ground_reaction_forces(12), friction_coeffs(4), roughness(4), slope(4), foot_contacts(4)
+    # Total: 1 + 1 + 6 + 28 = 36 dimensions
+    config.observation_lb = np.array([0., 0.] + [-10.]*6 + [-10.]*28)  # 36 dimensions
+    config.observation_ub = np.array([10., 3.14] + [10.]*6 + [10.]*28)  # 36 dimensions
 
     # Action: [acc_vx, acc_vy, acc_vz, acc_wx, acc_wy, acc_wz]
     config.action_lb = np.array([-10., -10., -10., -20., -20., -20.])
