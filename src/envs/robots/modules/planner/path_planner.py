@@ -72,8 +72,9 @@ class PathPlanner:
         # If camera data is not available (e.g., in headless mode), create a default map
         if self._occupancy_map is None:
             print("Warning: Camera BEV map not available, creating default traversability map")
-            # Create a simple default map: 100x100 grid with all free space
-            self._occupancy_map = np.ones((100, 100), dtype=np.float32)
+            # Create a larger default map: 1000x1000 grid with all free space
+            # This should accommodate most coordinate transformations
+            self._occupancy_map = np.ones((1000, 1000), dtype=np.float32)
             # Add some basic obstacles around the edges for safety
             self._occupancy_map[0, :] = 0  # Top edge
             self._occupancy_map[-1, :] = 0  # Bottom edge
@@ -223,7 +224,7 @@ class PathPlanner:
         # If still no occupancy map, create a default one
         if occupancy_map is None:
             print("Warning: No occupancy map available, creating default traversability map")
-            occupancy_map = np.ones((100, 100), dtype=np.float32)
+            occupancy_map = np.ones((1000, 1000), dtype=np.float32)
             # Add some basic obstacles around the edges for safety
             occupancy_map[0, :] = 0  # Top edge
             occupancy_map[-1, :] = 0  # Bottom edge
