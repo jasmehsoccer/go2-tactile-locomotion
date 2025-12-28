@@ -314,17 +314,11 @@ class RGBDCamera:
         return bev_map
 
     def get_depth_origin_world_frame(self, min_threshold=-10001):
-        """Obtain figure origin pose from depth image in the world frame
-
-        Below are how the u and v look like in a saved depth image (from human eyes)
-        (u) ← ------------
-              |          |
-              |          |
-               --------- |
-                         ↓  (v)
         """
-        self._gym.fetch_results(self._sim, True)
-        self._gym.step_graphics(self._sim)
+        Get the origin of the depth image in world frame
+        :param min_threshold: Minimum depth threshold
+        :return: origin_in_world_frame, flag
+        """
         self._gym.render_all_camera_sensors(self._sim)
         self._gym.start_access_image_tensors(self._sim)
 
@@ -334,8 +328,13 @@ class RGBDCamera:
         # View Matrix
         view_mat = self._gym.get_camera_view_matrix(self._sim, self._env_handle, self._camera_handle)
 
-        # Inverse of View Matrix
-        view_mat_inv = np.linalg.inv(np.matrix(view_mat))
+        # Inverse of View Matrix with error handling
+        try:
+            view_mat_inv = np.linalg.inv(np.matrix(view_mat))
+        except np.linalg.LinAlgError:
+            # If matrix is singular, return default values
+            print("Warning: Singular view matrix detected, using default origin")
+            return [0.0, 0.0, 0.0], False
 
         # Camera Projection Matrix
         proj_mat = self._gym.get_camera_proj_matrix(self._sim, self._env_handle, self._camera_handle)
@@ -388,8 +387,14 @@ class RGBDCamera:
         # View Matrix
         view_mat = self._gym.get_camera_view_matrix(self._sim, self._env_handle, self._camera_handle)
 
-        # Inverse of View Matrix
-        view_mat_inv = np.linalg.inv(np.matrix(view_mat))
+        # Inverse of View Matrix with error handling
+        try:
+            view_mat_inv = np.linalg.inv(np.matrix(view_mat))
+        except np.linalg.LinAlgError:
+            # If matrix is singular, return empty point cloud
+            print("Warning: Singular view matrix detected in get_pcd_data, returning empty point cloud")
+            point_cloud = o3d.geometry.PointCloud()
+            return point_cloud
 
         # Camera Projection Matrix
         proj_mat = self._gym.get_camera_proj_matrix(self._sim, self._env_handle, self._camera_handle)

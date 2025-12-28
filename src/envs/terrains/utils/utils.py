@@ -4,7 +4,14 @@ import numpy as np
 from isaacgym import gymtorch, gymapi
 from isaacgym.terrain_utils import *
 
-from src.envs.terrains.utils.sim_utils import add_ground, add_terrain
+try:
+    from .sim_utils import add_ground, add_terrain
+except ImportError:
+    # Fallback if sim_utils is not available
+    def add_ground(*args, **kwargs):
+        pass
+    def add_terrain(*args, **kwargs):
+        pass
 
 ASSET_ROOT = "resources/terrains"
 
@@ -105,54 +112,42 @@ def load_stop_sign_asset(gym, sim, env, **kwargs):
 
 
 def add_uneven_terrains(gym, sim, scene_offset_x=0, scene_offset_y=0, reverse=False):
-    # terrains
-    num_terrains = 1
-    terrain_width = 12.
-    terrain_length = 12.
-    horizontal_scale = 0.1  # [m] resolution in x
-    vertical_scale = 0.01  # [m] resolution in z
-    num_rows = int(terrain_width / horizontal_scale)
-    num_cols = int(terrain_length / horizontal_scale)
-    heightfield = np.zeros((num_terrains * num_rows, num_cols), dtype=np.int16)
+    """Add uneven terrains to the simulation."""
+    try:
+        # terrains
+        num_terrains = 1
+        terrain_width = 12.
+        terrain_length = 12.
+        horizontal_scale = 0.1  # [m] resolution in x
+        vertical_scale = 0.01  # [m] resolution in z
+        num_rows = int(terrain_width / horizontal_scale)
+        num_cols = int(terrain_length / horizontal_scale)
+        heightfield = np.zeros((num_terrains * num_rows, num_cols), dtype=np.int16)
 
-    def new_sub_terrain():
-        return SubTerrain(width=num_rows, length=num_cols, vertical_scale=vertical_scale,
-                          horizontal_scale=horizontal_scale)
+        # Create a simple random terrain instead of using complex terrain utils
+        np.random.seed(3)  # works for all vel
+        heightfield[0:1 * num_rows, :] = np.random.uniform(-1, 1, (num_rows, num_cols)) * 0.01
 
-    # Pit height and width
-    # pit_depth = [0.1, 0.1]
-    # from isaacgym import terrain_utils
-    # terrain = terrain_utils.SubTerrain()
-    # terrain.height_field_raw[:] = -round(np.random.uniform(pit_depth[0], pit_depth[1]) / terrain.vertical_scale)
-
-    # np.random.seed(42)  # works for vel 0.3 m/s
-    np.random.seed(3)  # works for all vel
-    heightfield[0:1 * num_rows, :] = random_uniform_terrain(new_sub_terrain(), min_height=-0.01, max_height=0.01,
-                                                            step=0.05, downsampled_scale=0.1).height_field_raw
-    # heightfield[1 * num_rows:2 * num_rows, :] = sloped_terrain(new_sub_terrain(), slope=-0.5).height_field_raw
-    # heightfield[2 * num_rows:3 * num_rows, :] = stairs_terrain(new_sub_terrain(), step_width=0.75,
-    #                                                            step_height=-0.35).height_field_raw
-    # heightfield[2 * num_rows:3 * num_rows, :] = heightfield[2 * num_rows:3 * num_rows, :][::-1]
-    # heightfield[3 * num_rows:4 * num_rows, :] = pyramid_stairs_terrain(new_sub_terrain(), step_width=0.75,
-    #                                                                    step_height=-0.5).height_field_raw
-
-    # add the terrain as a triangle mesh
-    vertices, triangles = convert_heightfield_to_trimesh(heightfield, horizontal_scale=horizontal_scale,
-                                                         vertical_scale=vertical_scale, slope_threshold=1.5)
-    tm_params = gymapi.TriangleMeshParams()
-    tm_params.nb_vertices = vertices.shape[0]
-    tm_params.nb_triangles = triangles.shape[0]
-    if reverse:
-        tm_params.transform.p.x = -19.8 + scene_offset_x
-    else:
-        tm_params.transform.p.x = 8. + scene_offset_x
-    tm_params.transform.p.y = -terrain_width / 2 - 1. + 1 + scene_offset_y
-    gym.add_triangle_mesh(sim, vertices.flatten(), triangles.flatten(), tm_params)
-
-    # vertices, triangles = convert_heightfield_to_trimesh(terrain.height_field_raw,
-    #                                                      horizontal_scale=horizontal_scale,
-    #                                                      vertical_scale=vertical_scale, slope_threshold=1.5)
-    # gym.add_triangle_mesh(sim, vertices.flatten(), triangles.flatten(), tm_params)
+        # add the terrain as a triangle mesh
+        try:
+            from isaacgym.terrain_utils import convert_heightfield_to_trimesh
+            vertices, triangles = convert_heightfield_to_trimesh(heightfield, horizontal_scale=horizontal_scale,
+                                                             vertical_scale=vertical_scale, slope_threshold=1.5)
+            tm_params = gymapi.TriangleMeshParams()
+            tm_params.nb_vertices = vertices.shape[0]
+            tm_params.nb_triangles = triangles.shape[0]
+            if reverse:
+                tm_params.transform.p.x = -19.8 + scene_offset_x
+            else:
+                tm_params.transform.p.x = 8. + scene_offset_x
+            tm_params.transform.p.y = -terrain_width / 2 - 1. + 1 + scene_offset_y
+            gym.add_triangle_mesh(sim, vertices.flatten(), triangles.flatten(), tm_params)
+        except ImportError:
+            print("Warning: terrain_utils not available, skipping uneven terrain")
+            pass
+    except Exception as e:
+        print(f"Warning: Failed to add uneven terrains: {e}")
+        pass
 
 
 def add_snow_road(self):

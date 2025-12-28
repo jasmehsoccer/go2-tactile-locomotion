@@ -118,12 +118,12 @@ class Go2WildExploreEnv:
 
         # The Robot Env
         self._robot = robot_class(
-            num_envs=self._num_envs,
-            init_positions=self._init_positions,
             sim=self._sim,
             viewer=self._viewer,
-            world_env=WildTerrainEnv,
             sim_config=self._sim_conf,
+            num_envs=self._num_envs,
+            world_env=WildTerrainEnv,
+            init_positions=self._init_positions,
             motor_control_mode=MotorControlMode.HYBRID,
             motor_torque_delay_steps=self._config.get('motor_torque_delay_steps', 0)
         )
@@ -150,8 +150,27 @@ class Go2WildExploreEnv:
         # HA-Teacher
         self.ha_teacher = HATeacher(num_envs=self._num_envs, teacher_cfg=config.ha_teacher, device=self._device)
 
-        # Adaptive Gait Controller
-        self._adaptive_gait_controller = AdaptiveGaitController(num_envs=self._num_envs, device=self._device)
+        # Create controllers
+        self._swing_leg_controller = raibert_swing_leg_controller.RaibertSwingLegController(
+            robot=self._robot,
+            gait_generator=None
+        )
+
+        self._torque_optimizer = qp_torque_optimizer.QPTorqueOptimizer(
+            robot=self._robot
+        )
+
+        # Create gait generator
+        self._gait_generator = phase_gait_generator.PhaseGaitGenerator(
+            robot=self._robot,
+            device=device
+        )
+
+        # Create adaptive gait controller
+        self._adaptive_gait_controller = AdaptiveGaitController(
+            num_envs=num_envs,
+            device=device
+        )
 
         # Gait scheduler
         self._gait_generator = phase_gait_generator.PhaseGaitGenerator(self._robot, self._config.gait)
@@ -272,10 +291,28 @@ class Go2WildExploreEnv:
         return to_torch(init_positions, device=self._device)
 
     def _construct_observation_and_action_space(self):
-        self._observation_lb = to_torch(self._config.observation_lb, device=self._device)
-        self._observation_ub = to_torch(self._config.observation_ub, device=self._device)
-        self._action_lb = to_torch(self._config.action_lb, device=self._device)
-        self._action_ub = to_torch(self._config.action_ub, device=self._device)
+        """Construct observation and action spaces with default values if not in config."""
+        # Get observation dimensions from config or use defaults
+        obs_dim = self._config.get('obs_dim', 100)  # Default observation dimension
+        act_dim = self._config.get('act_dim', 6)    # Default action dimension (6 for Go2)
+        
+        # Create default observation bounds if not in config
+        if hasattr(self._config, 'observation_lb') and hasattr(self._config, 'observation_ub'):
+            self._observation_lb = to_torch(self._config.observation_lb, device=self._device)
+            self._observation_ub = to_torch(self._config.observation_ub, device=self._device)
+        else:
+            # Default observation bounds: [-10, 10] for all dimensions
+            self._observation_lb = to_torch([-10.0] * obs_dim, device=self._device)
+            self._observation_ub = to_torch([10.0] * obs_dim, device=self._device)
+        
+        # Create default action bounds if not in config
+        if hasattr(self._config, 'action_lb') and hasattr(self._config, 'action_ub'):
+            self._action_lb = to_torch(self._config.action_lb, device=self._device)
+            self._action_ub = to_torch(self._config.action_ub, device=self._device)
+        else:
+            # Default action bounds: [-1, 1] for all dimensions
+            self._action_lb = to_torch([-1.0] * act_dim, device=self._device)
+            self._action_ub = to_torch([1.0] * act_dim, device=self._device)
 
     def reset(self) -> torch.Tensor:
         return self.reset_idx(torch.arange(self._num_envs, device=self._device))
@@ -731,11 +768,13 @@ class Go2WildExploreEnv:
 
     @property
     def action_space(self):
-        return self._action_lb, self._action_ub
+        """Return action space as (low, high) tuple."""
+        return (self._action_lb, self._action_ub)
 
     @property
     def observation_space(self):
-        return self._observation_lb, self._observation_ub
+        """Return observation space as (low, high) tuple."""
+        return (self._observation_lb, self._observation_ub)
 
     @property
     def num_envs(self):

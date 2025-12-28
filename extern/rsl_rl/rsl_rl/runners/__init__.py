@@ -28,7 +28,8 @@
 #
 # Copyright (c) 2021 ETH Zurich, Nikita Rudin
 
-from .on_policy_runner import OnPolicyRunner
-from .on_policy_runner_tf import OnPolicyRunnerTF
+from .on_policy_runner import OnPolicyRunner  # isort:skip
+from .distillation_runner import DistillationRunner
 from .off_policy_runner import OffPolicyRunner
-from .off_policy_runner_tf import OffPolicyRunnerTF
+
+__all__ = ["OnPolicyRunner", "DistillationRunner", "OffPolicyRunner"]

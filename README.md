@@ -20,63 +20,77 @@ IsaacGym. In this framework, a closed-loop system is established for the quadrup
 
 ### ⚙️ Dependencies
 
-* *Python - 3.8 or above*
-* *PyTorch - 1.10.0*
-* *Isaac Gym - Preview 4*
+* *Python - 3.8* (required, not 3.9+)
+* *PyTorch - 2.1.2*
+* *Isaac Gym - Preview 4* (required)
+* *NVIDIA GPU* with CUDA support
+* *Linux OS* (Ubuntu 20.04/22.04 recommended)
 
-### 🔨 Setup
+### 🔨 Quick Setup
 
-1. Clone this repository:
+**For detailed step-by-step instructions, see [SETUP_INSTRUCTIONS.md](SETUP_INSTRUCTIONS.md)**
 
-```bash
-git clone git@github.com:Charlescai123/isaac-wild-go2.git
-```
-
-2. Create the conda environment with:
+#### Automated Setup (Recommended)
 
 ```bash
-conda env create -f environment.yml
+# Make setup script executable
+chmod +x setup.sh
+
+# Run automated setup
+bash setup.sh
 ```
 
-3. Activate conda environment and Install `rsl_rl` lib:
+#### Manual Setup
 
-```bash
-conda activate isaac-wild
-cd extern/rsl_rl && pip install -e .
-```
-
-4. Download and install IsaacGym:
-
-* Download [IsaacGym](https://developer.nvidia.com/isaac-gym) and extract the downloaded file to the root folder.
-* navigate to the `isaacgym/python` folder and install it with commands:
-* ```bash
-  cd isaacgym/python && pip install -e .
-  ```
-* Test the given example (ignore the error about GPU not being utilized if any):
-* ```bash
-  cd examples && python 1080_balls_of_solitude.py
-  ```
-
-5. Build and install the interface to Unitree's SDK:
-
-* First, install the required packages `Boost` and `LCM`:
-
+1. **Install system dependencies:**
    ```bash
-   sudo apt install libboost-all-dev liblcm-dev
+   sudo apt update
+   sudo apt install -y build-essential cmake git libboost-all-dev liblcm-dev
    ```
 
-* Then, go to `extern/go2_sdk` and create a build folder:
+2. **Download and install IsaacGym Preview 4:**
+   - Download from: https://developer.nvidia.com/isaac-gym
+   - Extract to project root: `tar -xzf IsaacGym_Preview_4_Package.tar.gz`
+   - Install: `cd isaacgym/python && pip install -e .`
+
+3. **Create conda environment:**
    ```bash
-   cd extern/go2_sdk
-   mkdir build && cd build
+   conda env create -f environment.yml
+   conda activate isaac-wild
    ```
 
-  Now, build the libraries and move them to the main directory by running:
+4. **Install Python packages:**
    ```bash
-   cmake ..
-   make
-   mv go2_interface* ../../..
+   pip install -r requirements.txt
    ```
+
+5. **Install RSL-RL:**
+   ```bash
+   cd extern/rsl_rl && pip install -e . && cd ../..
+   ```
+
+6. **Fix NumPy compatibility:**
+   ```bash
+   python fix_numpy_compatibility.py
+   ```
+
+7. **Set environment variables:**
+   ```bash
+   export PYTHONPATH=.:extern/go2_sdk:extern/rsl_rl
+   ```
+
+8. **Run training:**
+   ```bash
+   python src/scripts/train.py \
+       --config=src/configs/wild_env_config.py \
+       --num_envs=1 \
+       --use_gpu=True \
+       --show_gui=False \
+       --logdir=logs \
+       --experiment_name=tactile_sensing_training
+   ```
+
+**See [SETUP_INSTRUCTIONS.md](SETUP_INSTRUCTIONS.md) for complete setup guide with troubleshooting.**
 
 ## Runtime Learning in the Wild
 

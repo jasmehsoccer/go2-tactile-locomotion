@@ -1,92 +1,87 @@
 #!/usr/bin/env python3
 """
-Fix NumPy compatibility issue in IsaacGym torch_utils.py
-This script replaces deprecated np.float with float to fix the AttributeError.
+Fix NumPy compatibility issue with IsaacGym.
+
+IsaacGym uses deprecated np.float which was removed in NumPy 1.20+.
+This script fixes the issue by replacing np.float with float.
 """
 
 import os
 import re
+import glob
 
-def fix_torch_utils():
-    """Fix the NumPy compatibility issue in IsaacGym torch_utils.py"""
+def fix_numpy_compatibility():
+    """Fix NumPy compatibility in IsaacGym files."""
     
-    # Common paths where IsaacGym might be installed
-    possible_paths = [
-        "/workspace/isaacgym/python/isaacgym/torch_utils.py",
-        "/usr/local/lib/python3.8/site-packages/isaacgym/torch_utils.py",
-        "/opt/conda/envs/isaac_py38/lib/python3.8/site-packages/isaacgym/torch_utils.py",
-        "/root/miniconda3/envs/isaac_py38/lib/python3.8/site-packages/isaacgym/torch_utils.py",
-        "isaacgym/python/isaacgym/torch_utils.py"
-    ]
+    # Find torch_utils.py in isaacgym directory
+    project_root = os.path.dirname(os.path.abspath(__file__))
+    isaacgym_path = os.path.join(project_root, "isaacgym", "python", "isaacgym")
     
-    torch_utils_path = None
-    for path in possible_paths:
-        if os.path.exists(path):
-            torch_utils_path = path
-            break
-    
-    if not torch_utils_path:
-        print("❌ Could not find isaacgym/torch_utils.py")
-        print("Please run this script from the directory containing IsaacGym")
+    if not os.path.exists(isaacgym_path):
+        print(f"Warning: IsaacGym directory not found at {isaacgym_path}")
+        print("Please ensure IsaacGym is extracted in the project root directory.")
         return False
     
-    print(f"✅ Found torch_utils.py at: {torch_utils_path}")
+    # Find all Python files that might use np.float
+    python_files = []
+    for root, dirs, files in os.walk(isaacgym_path):
+        for file in files:
+            if file.endswith('.py'):
+                python_files.append(os.path.join(root, file))
     
-    # Read the file
-    try:
-        with open(torch_utils_path, 'r') as f:
-            content = f.read()
-    except Exception as e:
-        print(f"❌ Error reading file: {e}")
+    if not python_files:
+        print(f"Warning: No Python files found in {isaacgym_path}")
         return False
     
-    # Create backup
-    backup_path = torch_utils_path + '.backup'
-    try:
-        with open(backup_path, 'w') as f:
-            f.write(content)
-        print(f"✅ Created backup at: {backup_path}")
-    except Exception as e:
-        print(f"❌ Error creating backup: {e}")
-        return False
+    fixed_count = 0
+    total_replacements = 0
     
-    # Fix the deprecated np.float usage
-    # Replace np.float with float in function signatures
-    fixed_content = re.sub(r'np\.float', 'float', content)
-    
-    # Check if any changes were made
-    if fixed_content == content:
-        print("ℹ️  No np.float found to replace")
-        return True
-    
-    # Write the fixed content
-    try:
-        with open(torch_utils_path, 'w') as f:
-            f.write(fixed_content)
-        print("✅ Fixed torch_utils.py - replaced np.float with float")
-        return True
-    except Exception as e:
-        print(f"❌ Error writing fixed file: {e}")
-        # Restore from backup
+    for file_path in python_files:
         try:
-            with open(backup_path, 'r') as f:
-                backup_content = f.read()
-            with open(torch_utils_path, 'w') as f:
-                f.write(backup_content)
-            print("✅ Restored original file from backup")
-        except Exception as restore_e:
-            print(f"❌ Error restoring from backup: {restore_e}")
-        return False
-
-def main():
-    print("🔧 Fixing NumPy compatibility issue in IsaacGym...")
+            with open(file_path, 'r', encoding='utf-8') as f:
+                content = f.read()
+            
+            original_content = content
+            
+            # Replace np.float with float
+            # Match patterns like: np.float, np.float32, np.float64
+            # But be careful not to replace things like np.float32(5) -> float32(5) (wrong)
+            # We want: np.float -> float, but np.float32 -> np.float32 (keep)
+            
+            # Pattern 1: np.float (standalone or in type hints)
+            content = re.sub(r'\bnp\.float\b', 'float', content)
+            
+            # Count replacements
+            replacements = len(re.findall(r'\bnp\.float\b', original_content))
+            
+            if content != original_content:
+                with open(file_path, 'w', encoding='utf-8') as f:
+                    f.write(content)
+                fixed_count += 1
+                total_replacements += replacements
+                print(f"Fixed: {file_path} ({replacements} replacements)")
+        
+        except Exception as e:
+            print(f"Error processing {file_path}: {e}")
+            continue
     
-    if fix_torch_utils():
-        print("\n✅ Successfully fixed NumPy compatibility issue!")
-        print("You can now run the training script.")
+    if fixed_count > 0:
+        print(f"\n✓ Fixed {total_replacements} occurrences in {fixed_count} files")
+        return True
     else:
-        print("\n❌ Failed to fix the issue.")
-        print("Please check the error messages above.")
+        print("\n✓ No np.float issues found (or already fixed)")
+        return True
 
 if __name__ == "__main__":
-    main() 
+    print("Fixing NumPy compatibility issues in IsaacGym...")
+    print("=" * 60)
+    
+    success = fix_numpy_compatibility()
+    
+    print("=" * 60)
+    if success:
+        print("NumPy compatibility fix completed successfully!")
+        print("\nYou can now run the training script.")
+    else:
+        print("Warning: Fix may not have been applied.")
+        print("Please check that IsaacGym is properly installed.")
