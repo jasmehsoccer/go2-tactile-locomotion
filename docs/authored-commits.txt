@@ -1,0 +1,33 @@
+15d7fbb 2025-08-12 Jasmeh Singh Fix syntax error in motors.py - correct if-else structure
+f897d66 2025-08-12 Jasmeh Singh Reduce debug output verbosity - comment out DEBUG prints in motors and gait generator
+1636d4e 2025-08-12 Jasmeh Singh Fix RSL-RL logging error - ensure all episode extras are numeric values for compatibility
+2f2eb9e 2025-08-12 Jasmeh Singh Fix tensor formatting errors in system statistics summary - convert tensors to Python scalars before formatting
+460682b 2025-08-12 Jasmeh Singh Fix base_velocity_world_frame call - it's a property, not a method
+b4ad597 2025-08-12 Jasmeh Singh Fix base_lin_vel attribute access in tactile rewards - use base_velocity_world_frame() method
+da4c2b7 2025-08-12 Jasmeh Singh Fix indentation and syntax errors in go2_tactile_rewards.py
+4716037 2025-08-12 Jasmeh Singh Fix attribute access in Go2TactileRewards to use _env instead of env
+77217b4 2025-08-12 Jasmeh Singh Increase default map size to 1000x1000 to accommodate larger coordinate transformations
+03faeb5 2025-08-12 Jasmeh Singh Fix get_costmap method to use stored occupancy map and provide fallback default map
+ecb204f 2025-08-12 Jasmeh Singh Add fallback default traversability map when camera BEV data is unavailable in headless mode
+e230446 2025-08-12 Jasmeh Singh Add safety checks for singular camera view matrix to prevent LinAlgError
+6c03142 2025-08-12 Jasmeh Singh Fix observation space dimensions to match actual robot state output (40 dims total)
+1909cdb 2025-08-12 Jasmeh Singh Fix observation space dimensions to match actual tactile sensor output (36 dims)
+402fb50 2025-08-12 Jasmeh Singh Disable recording in headless mode to prevent GPU segmentation fault
+b1d2755 2025-08-12 Jasmeh Singh Comment out TensorFlow imports in rsl_rl to avoid NumPy compatibility issues
+a582055 2025-08-12 Jasmeh Singh Fix Open3D import in planner utils
+d77c315 2025-08-12 Jasmeh Singh Remove go2_robot import for headless simulation mode
+af37dad 2025-08-12 Jasmeh Singh Fix all problems: resolve base_position inconsistencies, fix slam.py imports, ensure headless training works
+ac4fb94 2025-08-12 Jasmeh Singh Resolve merge conflicts in slam.py and rgbd_camera.py
+9c37639 2025-08-12 Jasmeh Singh Add comprehensive training outputs, system statistics, and headless training
+053a52c 2025-08-10 jasmehsoccer Add large zip file to gitignore
+79fa3bc 2025-08-10 jasmehsoccer Fix camera sensor and other debugging issues
+8ad177b 2025-08-09 Jasmeh Singh Add debugging to MotorGroup to understand motor count mismatch
+45d2890 2025-08-09 Jasmeh Singh Fix tensor dimension mismatch in AdaptiveGaitGenerator._get_foot_phases method
+3f14864 2025-08-09 Jasmeh Singh Fix syntax error in commented Open3D code
+c867923 2025-08-09 Jasmeh Singh Temporarily disable Open3D to fix import issues
+86db63f 2025-08-09 Jasmeh Singh Fix remaining empty __init__.py files in robot modules - Add proper imports for sensor, planner, and estimator modules - Complete module import structure
+de3eba1 2025-08-09 Jasmeh Singh Add missing core modules - Add adaptive_gait_generator.py for gait adaptation - Add tactile_sensor.py for tactile feedback - Add tactile_config.py for configuration
+1bfc2e4 2025-08-09 Jasmeh Singh Fix empty __init__.py files in robot modules - Add proper imports for gait_generator, controller, and modules - Enable module imports to work correctly
+c6d4d3b 2025-08-09 Jasmeh Singh Add missing Python source files - Fix .gitignore to not ignore Python files - Add go2_tactile_rewards.py, go2_rewards.py, env_wrappers.py
+4856bad 2025-08-09 Jasmeh Singh Add video recording functionality to Go2WildExploreEnv - Enable headless video recording for cloud environments - Add frame capture, video saving, and recording controls - Integrate with episode lifecycle for automatic video creation
+090ef8a 2025-08-09 Jasmeh Singh Initial commit: Go2 robot with tactile integration for terrain-aware locomotion

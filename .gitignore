@@ -43,3 +43,9 @@ MANIFEST
 isaac-wild-go2-4.zip
 isaac-wild-go2-4.zip
 isaac-wild-go2-4.zip
+
+# Machine state and accidental downloads
+.DS_Store
+__pycache__/
+*.pyc
+view?usp=sharing

@@ -1,0 +1,30 @@
+.gitignore                                         |    5 +-
+ TRAINING_README.md                                 |  216 ++++
+ extern/rsl_rl/rsl_rl/runners/__init__.py           |    4 +-
+ src/configs/tactile_config.py                      |  162 +++
+ src/configs/wild_env_config.py                     |    9 +-
+ src/coordinator/coordinator.py                     |   78 +-
+ src/envs/go2_tactile_rewards.py                    |  269 ++++
+ src/envs/go2_wild_env.py                           | 1305 +++++++++++++++++++-
+ src/envs/robots/go2_robot.py                       |    2 +-
+ src/envs/robots/modules/__init__.py                |   14 +
+ src/envs/robots/modules/controller/__init__.py     |    7 +
+ .../modules/controller/qp_torque_optimizer.py      |   14 +-
+ src/envs/robots/modules/estimator/__init__.py      |    5 +
+ src/envs/robots/modules/gait_generator/__init__.py |    7 +
+ .../gait_generator/adaptive_gait_generator.py      |  201 +++
+ src/envs/robots/modules/planner/__init__.py        |   12 +
+ src/envs/robots/modules/planner/path_planner.py    |   32 +-
+ src/envs/robots/modules/planner/slam.py            |   38 +-
+ src/envs/robots/modules/planner/slam.py.backup     |  167 +++
+ src/envs/robots/modules/sensor/__init__.py         |    7 +
+ src/envs/robots/modules/sensor/rgbd_camera.py      |  487 ++++----
+ src/envs/robots/modules/sensor/tactile_sensor.py   |  692 +++++++++++
+ src/envs/robots/motors.py                          |   27 +-
+ src/ha_teacher/ha_teacher.py                       |   36 +
+ src/scripts/ppo/train.py                           |   92 +-
+ src/scripts/run_training.py                        |  131 ++
+ src/scripts/train.py                               |   91 +-
+ src/utils/utils.py                                 |    4 +
+ view?usp=sharing                                   |  131 ++
+ 29 files changed, 3961 insertions(+), 284 deletions(-)
